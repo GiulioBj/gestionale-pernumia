@@ -2,7 +2,7 @@
 // Le pagine passano solo da qui, così un domani si può sostituire con un server
 // ad accesso personale senza riscrivere le schermate.
 
-import { IDRO_INIZIALE, TIPI } from "./config.js";
+import { IDRO_INIZIALE, PRIMO_PROTOCOLLO, TIPI } from "./config.js";
 import { datiDemo } from "./demo.js";
 import { giorniA, nuovoId, oggiIso, quantita as scritta, semplice } from "./util.js";
 
@@ -138,18 +138,21 @@ export const protocolli = () =>
 
 export const protocollo = (id) => stato.protocolli.find((p) => p.id === id);
 
-// L'ultimo usato nell'anno più uno; anche gli annullati tengono occupato il loro numero.
-export function prossimoNumero(anno) {
-  const usati = stato.protocolli.filter((p) => p.anno === anno).map((p) => p.numero);
-  if (usati.length) return Math.max(...usati) + 1;
-  const { primoNumero, annoPrimo } = stato.impostazioni;
-  return anno === annoPrimo ? primoNumero : 1;
+// Il numero da cui si parte: quello delle Impostazioni, se è stato cambiato.
+export function primoNumero(anno) {
+  const { primoNumero: scelto, annoPrimo } = stato.impostazioni;
+  if (anno === annoPrimo && scelto > 1) return scelto;
+  return anno === PRIMO_PROTOCOLLO.anno ? PRIMO_PROTOCOLLO.numero : 1;
 }
+
+// L'ultimo usato nell'anno più uno; anche gli annullati tengono occupato il loro numero.
+export const prossimoNumero = (anno) =>
+  Math.max(primoNumero(anno), ...stato.protocolli.filter((p) => p.anno === anno).map((p) => p.numero + 1));
 
 export const numeroOccupato = (anno, numero) =>
   stato.protocolli.some((p) => p.anno === anno && p.numero === numero);
 
-export const sigla = (p) => `${String(p.numero).padStart(3, "0")}/${p.anno}`;
+export const sigla = (p) => `${String(p.numero).padStart(2, "0")}/${p.anno}`;
 
 export function confermaProtocollo(dati) {
   if (!Number.isInteger(dati.numero) || dati.numero < 1) throw new Error("Il numero deve essere intero e maggiore di zero.");

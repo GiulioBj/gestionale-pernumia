@@ -5,10 +5,11 @@ import { COLORI, giorni, RISCHI } from "./allerte.js";
 import { ENTE, TIPI, ZONA } from "./config.js";
 import * as D from "./dati.js";
 import { caduta, èPiena, intensita, livello, ondeInCorso, PIOGGE, statoFiume, ultimo, variazione } from "./idro.js";
+import { capoversi, destinatari, nomeDestinatario, righe } from "./lettera.js";
 import { testoOnda } from "./pagine-idro.js";
 import { dataBreve, dataLunga, numero, oggiIso, oraMs, quando, quantita, semplice } from "./util.js";
 
-const L = 210, H = 297, M = 20, ALTO = 40, BASSO = 32;
+const L = 210, H = 297, M = 20, ALTO = 43, BASSO = 32;
 const VERDE = [48, 100, 18], TESTO = [28, 36, 24], TENUE = [85, 96, 78], LINEA = [205, 212, 200];
 
 let pronto = null;
@@ -67,18 +68,20 @@ async function carta(doc, tipo, codice) {
     let x = M;
     loghi.forEach((l, k) => {
       const p = doc.getImageProperties(l);
-      const w = (p.width / p.height) * 15;
-      doc.addImage(l, "PNG", x, 10, w, 15, `logo${k}`, "FAST");
+      const w = (p.width / p.height) * 18;
+      doc.addImage(l, "PNG", x, 10, w, 18, `logo${k}`, "FAST");
       x += w + 3;
     });
-    stile(doc, 12, VERDE, "bold").text(ENTE.riga1, x + 1, 17);
-    stile(doc, 9.5, TENUE).text(ENTE.riga2, x + 1, 22);
-    stile(doc, 9.5, TESTO, "bold").text(tipo, L - M, 14, { align: "right" });
-    stile(doc, 9, TENUE).text([codice, `Pagina ${i} di ${pagine}`], L - M, 18.5, { align: "right", lineHeightFactor: 1.35 });
-    doc.setDrawColor(...VERDE).setLineWidth(0.6).line(M, 29, L - M, 29);
+    stile(doc, 13, VERDE, "bold").text(ENTE.riga1, x + 1, 14.5);
+    stile(doc, 9, TENUE).text(ENTE.provincia, x + 1, 18.7);
+    stile(doc, 10, TESTO, "bold").text(ENTE.riga2, x + 1, 23.2);
+    stile(doc, 8.5, TENUE).text(ENTE.iscrizione, x + 1, 27.3);
+    stile(doc, 9.5, TESTO, "bold").text(tipo, L - M, 14.5, { align: "right" });
+    stile(doc, 9, TENUE).text([codice, `Pagina ${i} di ${pagine}`].filter(Boolean), L - M, 19, { align: "right", lineHeightFactor: 1.35 });
+    doc.setDrawColor(...VERDE).setLineWidth(0.6).line(M, 32, L - M, 32);
     doc.setDrawColor(...LINEA).setLineWidth(0.25).line(M, H - 24, L - M, H - 24);
-    ENTE.piede.forEach((riga, k) =>
-      stile(doc, 8.2, k ? TENUE : TESTO, k ? "normal" : "bold").text(riga, M, H - 19 + k * 4));
+    ENTE.piede.forEach((colonna, c) => colonna.forEach((riga, k) =>
+      stile(doc, 8.2, k ? TENUE : TESTO, k ? "normal" : "bold").text(riga, c ? L / 2 + 4 : M, H - 19 + k * 4)));
   }
 }
 
@@ -88,8 +91,8 @@ const codice = (sigla, oggetto) =>
 function titolo(doc, testo, sotto) {
   stile(doc, 20, TESTO, "bold");
   const righe = doc.splitTextToSize(pulito(testo), L - 2 * M);
-  doc.text(righe, M, 42);
-  const y = 42 + (righe.length - 1) * 8 + 6;
+  doc.text(righe, M, ALTO + 1);
+  const y = ALTO + 1 + (righe.length - 1) * 8 + 6;
   stile(doc, 10.5, TENUE).text(pulito(sotto), M, y);
   return y + 7;
 }
@@ -192,33 +195,99 @@ export async function pdfIdro(idro, allerte) {
   return finito(doc, "Report IdroMonitor", codice("IDRO", ""));
 }
 
+// Va a capo tra le parole tenendo i grassetti. Restituisce righe di pezzi { t, b, w }.
+function componi(doc, tratti, largo, corpo) {
+  const misura = (t, b) => stile(doc, corpo, TESTO, b ? "bold" : "normal").getTextWidth(t);
+  const parole = [[]]; // una parola può cambiare peso a metà: «**16 marzo**,»
+  for (const { t, b } of tratti) {
+    pulito(t).split(/( +)/).forEach((x) => { if (/^ +$/.test(x)) parole.push([]); else if (x) parole.at(-1).push({ t: x, b }); });
+  }
+  const fatte = [[]];
+  let usato = 0;
+  for (const parola of parole.filter((p) => p.length)) {
+    const pezzi = parola.flatMap(({ t, b }) => {
+      // un indirizzo più lungo della riga si spezza
+      const parti = misura(t, b) > largo ? doc.splitTextToSize(t, largo - 1) : [t];
+      return parti.map((x) => ({ t: x, b, w: misura(x, b) }));
+    });
+    const w = pezzi.reduce((a, x) => a + x.w, 0), spazio = usato ? misura(" ", false) : 0;
+    if (usato && usato + spazio + w > largo) { fatte.push([]); usato = 0; }
+    else if (spazio) { fatte.at(-1).push({ t: " ", b: false, w: spazio }); usato += spazio; }
+    for (const x of pezzi) {
+      if (usato && usato + x.w > largo) { fatte.push([]); usato = 0; }
+      fatte.at(-1).push(x);
+      usato += x.w;
+    }
+  }
+  return fatte;
+}
+
 export async function pdfProtocollo(p) {
   const doc = await nuovo(p.oggetto);
-  const largo = L - 2 * M;
-  const riga = 5.6;
-  let y = 42;
-  stile(doc, 11, TESTO, "bold").text(`Prot. n. ${D.sigla(p)}`, M, y);
-  stile(doc, 11).text(`${ENTE.citta}, ${dataLunga(p.data)}`, L - M, y, { align: "right" });
-  y += 14;
-  const scrivi = (testo, x, w, peso = "normal") => {
-    stile(doc, 11, TESTO, peso);
-    for (const r of doc.splitTextToSize(pulito(testo), w)) {
-      if (y > H - BASSO - 2) { doc.addPage(); y = ALTO + 2; stile(doc, 11, TESTO, peso); }
-      doc.text(r, x, y);
-      y += riga;
-    }
+  const corpo = 12, passo = 6, fondo = H - BASSO, largo = L - 2 * M, DX = 108;
+  const normale = (t) => [{ t, b: false }];
+
+  // Prima si compone tutta la lettera in righe, poi si dividono le pagine.
+  const lettera = [];
+  const blocco = (tratti, x, w, prima = 0, segno = "") => componi(doc, tratti, w, corpo)
+    .forEach((pezzi, i) => lettera.push({ pezzi, x, prima: i ? 0 : prima, segno: i ? "" : segno, sotto: i > 0 }));
+  blocco([{ t: "Oggetto: ", b: false }, { t: p.oggetto, b: true }], M, largo, 7);
+  destinatari(p).forEach((d, i) => blocco(normale(nomeDestinatario(d)), DX + 5, L - M - DX - 5, i ? 0 : 5, "-"));
+  if (p.sede) blocco(normale(p.sede), DX + 5, L - M - DX - 5);
+  righe(p.conoscenza).forEach((r, i) => {
+    if (!i) blocco([{ t: "Per conoscenza:", b: true }], DX, L - M - DX, 3);
+    blocco(normale(r), DX + 5, L - M - DX - 5, 0, "-");
+  });
+  const testo = capoversi(p.testo);
+  testo.forEach((c, i) => blocco(c.tratti, c.voce ? M + 9 : M, c.voce ? largo - 9 : largo, i ? (c.voce && testo[i - 1].voce ? 1 : 2.5) : 7, c.voce ? "-" : ""));
+
+  // La firma non resta mai da sola in cima a una pagina: porta con sé la fine del testo.
+  const allegati = righe(p.allegati).flatMap((r) => doc.splitTextToSize(`- ${pulito(r)}`, largo));
+  const coda = 12 + 6 + 16;
+  const divise = (taglio) => {
+    let y = ALTO + 2, pagina = 1;
+    const posti = lettera.map((r, i) => {
+      y += passo + r.prima;
+      // la prima e l'ultima riga di un capoverso non restano sole su una pagina
+      let dopo = 0;
+      while (lettera[i + dopo + 1]?.sotto) dopo++;
+      const seguito = passo * (r.sotto ? Number(dopo === 1) : dopo < 3 ? dopo : 1);
+      if (y + seguito > fondo || i === taglio) { pagina++; y = ALTO + 2; }
+      return { ...r, y, pagina };
+    });
+    return { posti, y, pagina };
   };
-  scrivi(p.destinatari, 110, L - M - 110);
-  y += 8;
-  scrivi(`Oggetto: ${p.oggetto}`, M, largo, "bold");
-  y += 5;
-  scrivi(p.testo, M, largo);
-  y += 12;
-  // la firma non resta mai spezzata tra due pagine
-  if (y + 24 > H - BASSO) { doc.addPage(); y = ALTO + 6; }
-  stile(doc, 11).text(pulito(p.ruoloFirma), 150, y, { align: "center" });
-  stile(doc, 11, TESTO, "bold").text(pulito(p.firmatario), 150, y + 6, { align: "center" });
+  let esito = divise(-1);
+  if (esito.y + coda > fondo) {
+    let inizio = lettera.length - 1;
+    while (lettera[inizio].sotto && lettera.length - inizio < 4) inizio--;
+    esito = divise(inizio);
+  }
+
+  const vai = (n) => { while (doc.getNumberOfPages() < n) doc.addPage(); doc.setPage(n); };
+  stile(doc, corpo, TESTO, "bold").text(`Prot. ${D.sigla(p)}`, M, ALTO + 2);
+  stile(doc, corpo).text(pulito(`${p.luogo || ENTE.citta}, ${dataBreve(p.data)}`), L - M, ALTO + 2, { align: "right" });
+  for (const { pezzi, x, y, pagina, segno } of esito.posti) {
+    vai(pagina);
+    if (segno) stile(doc, corpo).text(segno, x - 5, y);
+    let dx = x;
+    for (const { t, b, w } of pezzi) { stile(doc, corpo, TESTO, b ? "bold" : "normal").text(t, dx, y); dx += w; }
+  }
+  vai(esito.pagina);
+  let y = esito.y + 14;
+  stile(doc, corpo).text(pulito(p.ruoloFirma), 150, y, { align: "center", maxWidth: 80 });
+  stile(doc, corpo, TESTO, "bold").text(pulito(p.firmatario), 150, y + 6, { align: "center", maxWidth: 80 });
   doc.setDrawColor(...LINEA).setLineWidth(0.25).line(122, y + 20, 178, y + 20);
+  if (allegati.length) {
+    y += 30;
+    if (y + 5 > fondo) { doc.addPage(); y = ALTO + 2; }
+    stile(doc, 10.5, TESTO, "bold").text("Allegati:", M, y);
+    for (const r of allegati) {
+      y += 5;
+      if (y > fondo) { doc.addPage(); y = ALTO + 2; }
+      stile(doc, 10.5).text(r, M, y);
+    }
+  }
   if (p.stato === "annullato") {
     for (let i = 1; i <= doc.getNumberOfPages(); i++) {
       doc.setPage(i);
@@ -228,6 +297,7 @@ export async function pdfProtocollo(p) {
       doc.restoreGraphicsState();
     }
   }
-  const nome = `${ENTE.sigla}_PROT_${String(p.numero).padStart(3, "0")}-${p.anno}`;
-  return finito(doc, "Protocollo", nome);
+  const nome = `${ENTE.sigla}_PROT_${D.sigla(p).replace("/", "-")}`;
+  await carta(doc, `Prot. ${D.sigla(p)}`, "");
+  return { nome: `${nome}.pdf`, blob: doc.output("blob") };
 }

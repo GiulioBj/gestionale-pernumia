@@ -62,7 +62,7 @@ export function datiDemo(oggi) {
     ({ id: id(), nome, categoria, unita, giacenza, minima, luogo, note: "", scadenze, movimenti: [] }));
 
   const protocolli = [
-    { numero: 1, data: `${anno}-01-01`, oggetto: "Disponibilità del gruppo per l'anno in corso", destinatari: "Al Sindaco del Comune di Pernumia", testo: "Con la presente si comunica la disponibilità del gruppo per le attività programmate nell'anno in corso.\n\nCordiali saluti.", firmatario: "Mario Rossi", ruoloFirma: "Il coordinatore" }
+    { numero: 1, data: `${anno}-01-01`, oggetto: "Disponibilità del gruppo per l'anno in corso", luogo: "Pernumia", destinatari: [{ a: "Al", nome: "Sindaco del Comune di Pernumia" }], sede: "", conoscenza: "", allegati: "", testo: "Con la presente si comunica la disponibilità del gruppo per le attività programmate nell'anno in corso.\n\nCordiali saluti.", firmatario: "Mario Rossi", ruoloFirma: "Il coordinatore" }
   ].map((p) => ({ id: id(), anno, stato: "confermato", ...p }));
 
   return {

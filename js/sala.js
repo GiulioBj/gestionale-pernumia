@@ -54,7 +54,7 @@ function mappa({ tutte, piene }, W, H) {
 
 function rigaAllerta({ nome, max }) {
   const c = max === null ? { nome: "Dato non disponibile", classe: "ln" } : COLORI[max];
-  return `<a class="spia ${c.classe}" href="#/idromonitor/allerte"><small>${nome}, zona ${ZONA}</small><strong class="stato">${c.nome}</strong></a>`;
+  return `<a class="spia ${c.classe}" href="#/allerte"><small>${nome}, zona ${ZONA}</small><strong class="stato">${c.nome}</strong></a>`;
 }
 
 export async function sala() {

@@ -7,6 +7,7 @@ globalThis.localStorage = { getItem: (k) => memoria.get(k) ?? null, setItem: (k,
 
 const U = await import("../js/util.js");
 const D = await import("../js/dati.js");
+const T = await import("../js/lettera.js");
 const I = await import("../js/idro.js");
 const A = await import("../js/allerte.js");
 const { calcolaPiene } = await import("../js/piena.js");
@@ -31,16 +32,28 @@ test("scadenze: oggi è ancora in scadenza, ieri è scaduta", () => {
 
 test("protocollo: numero successivo, doppioni rifiutati, annullati occupati, anno nuovo da 1", () => {
   nuova();
-  const anno = Number(U.oggiIso().slice(0, 4));
-  assert.equal(D.prossimoNumero(anno), 2);
-  const p = D.confermaProtocollo(lettera(7, anno));
-  assert.equal(D.prossimoNumero(anno), 8);
+  const base = D.prossimoNumero(2026);
+  assert.equal(base, 8);
+  const p = D.confermaProtocollo(lettera(9, 2026));
+  assert.equal(D.prossimoNumero(2026), 10);
   D.annullaProtocollo(p.id, "errore");
-  assert.equal(D.prossimoNumero(anno), 8);
-  assert.throws(() => D.confermaProtocollo(lettera(7, anno)), /già usato/);
-  assert.throws(() => D.confermaProtocollo(lettera(1.5, anno)), /intero/);
-  assert.equal(D.prossimoNumero(anno + 1), 1);
-  assert.equal(D.sigla({ numero: 13, anno: 2026 }), "013/2026");
+  assert.equal(D.prossimoNumero(2026), 10);
+  assert.throws(() => D.confermaProtocollo(lettera(9, 2026)), /già usato/);
+  assert.throws(() => D.confermaProtocollo(lettera(1.5, 2026)), /intero/);
+  assert.equal(D.prossimoNumero(2040), 1);
+  D.scriviImpostazioni({ primoNumero: 20, annoPrimo: 2026 });
+  assert.equal(D.prossimoNumero(2026), 20);
+  assert.equal(D.sigla({ numero: 8, anno: 2026 }), "08/2026");
+  assert.equal(D.sigla({ numero: 113, anno: 2026 }), "113/2026");
+});
+
+test("lettere: elenchi, grassetti, destinatari vecchi e testo ostile", () => {
+  const c = T.capoversi("Primo\n\n- **16 marzo**, forse\nfine");
+  assert.deepEqual(c.map((x) => x.voce), [false, true, false]);
+  assert.deepEqual(c[1].tratti, [{ t: "16 marzo", b: true }, { t: ", forse", b: false }]);
+  assert.equal(T.testoHtml("a\n- <img src=x>\nb"), "<p>a</p><ul><li>&lt;img src=x&gt;</li></ul><p>b</p>");
+  assert.deepEqual(T.destinatari({ destinatari: "Al Sindaco\nUfficio" }), [{ a: "", nome: "Al Sindaco" }, { a: "", nome: "Ufficio" }]);
+  assert.equal(T.nomeDestinatario({ a: "All'", nome: "Ufficio" }), "All'Ufficio");
 });
 
 test("magazzino: non si va sotto zero", () => {

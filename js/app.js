@@ -1,11 +1,12 @@
 // Avvio, menu, indirizzi (#/...) e comandi. Le schermate sono in pagine.js.
 
-import { leggiAllerte } from "./allerte.js";
+import { COLORI, giorni, leggiAllerte } from "./allerte.js";
 import * as D from "./dati.js";
 import { DOTAZIONI, TIPI } from "./config.js";
 import { leggiIdro, ultimo } from "./idro.js";
 import * as P from "./pagine.js";
 import * as M from "./moduli.js";
+import { allerte } from "./pagine-allerte.js";
 import * as I from "./pagine-idro.js";
 import { nonTrovata } from "./parti.js";
 import { sala } from "./sala.js";
@@ -16,13 +17,13 @@ const finestra = document.getElementById("finestra");
 
 const MENU = [
   ["", "Home", "house"], ["scadenze", "Scadenze", "calendar-check"], ["dotazioni", "Dotazioni", "package"],
-  ["idromonitor", "IdroMonitor", "drop"], ["documenti", "Documenti", "file-text"], ["membri", "Membri", "users", true]
+  ["idromonitor", "IdroMonitor", "drop"], ["allerte", "Allerte", "warning"], ["documenti", "Documenti", "file-text"], ["membri", "Membri", "users", true]
 ];
 
 // ---------- indirizzi ----------
 
 function indirizzo() {
-  const [via, coda = ""] = location.hash.replace(/^#\/?/, "").split("?");
+  const [via, coda = ""] = location.hash.replace(/^#\/?/, "").replace(/^idromonitor\/allerte/, "allerte").split("?");
   return { parti: via.split("/").filter(Boolean).map(decodeURIComponent), filtri: new URLSearchParams(coda) };
 }
 
@@ -35,9 +36,10 @@ function scegli({ parti: [a, b, c], filtri }) {
     return c ? P.scheda(b, c) : P.archivio(b || "tutte", filtri);
   }
   if (a === "idromonitor" || a === "fiumi") {
-    const via = { undefined: I.fiumi, pioggia: I.pioggia, allerte: I.allerte, sala, bacini: () => I.bacini(c), scegli: () => I.scegli(c === "pioggia") };
+    const via = { undefined: I.fiumi, pioggia: I.pioggia, sala, bacini: () => I.bacini(c), scegli: () => I.scegli(c === "pioggia") };
     return (via[b] || (() => I.fiume(b)))();
   }
+  if (a === "allerte") return allerte();
   if (a === "documenti") return b === "nuovo" ? P.nuovoProtocollo(filtri) : b ? P.protocollo(b) : P.documenti();
   if (a === "impostazioni") return P.impostazioni();
   return nonTrovata();
@@ -76,7 +78,16 @@ function menu(attivo) {
   document.getElementById("menu").innerHTML = MENU.map(([via, nome, ico, largo]) =>
     `<a href="#/${via}"${largo ? ' class="solo-largo"' : ""}${via === attivo ? ' aria-current="page"' : ""}>${icona(ico)}<span>${nome}</span>${
       via === "scadenze" && scadute ? `<span class="conta">${scadute}<span class="solo-lettori"> scadute</span></span>` : ""}</a>`).join("");
+  segnaAllerta();
   document.querySelector(".ingranaggio").toggleAttribute("aria-current", attivo === "impostazioni");
+}
+
+// Il bollino sulla voce Allerte: il colore più alto fra oggi e domani.
+async function segnaAllerta() {
+  const max = Math.max(...giorni(await leggiAllerte()).map((g) => g.max ?? 0));
+  const voce = document.querySelector('#menu a[href="#/allerte"]');
+  voce.querySelector(".conta")?.remove();
+  if (max > 0) voce.insertAdjacentHTML("beforeend", `<span class="conta l${max}"><span aria-hidden="true">!</span><span class="solo-lettori"> ${COLORI[max].nome}</span></span>`);
 }
 
 // ---------- messaggi ----------
@@ -223,6 +234,12 @@ const AZIONI = {
   },
   "butta-bozza": () => { D.salvaBozza(null); location.hash = "#/documenti"; avvisa("Bozza eliminata."); },
   "annulla-protocollo": ({ id }) => apri(M.moduloAnnulla(id)),
+
+  ingrandisci: (_, tasto) => {
+    const grande = tasto.closest(".pagine-bollettino").classList.toggle("grandi");
+    document.querySelectorAll('.pagine-bollettino button').forEach((b) => b.setAttribute("aria-pressed", grande));
+    tasto.scrollIntoView({ block: "start" });
+  },
 
   tema: ({ valore }) => {
     localStorage.setItem("tema", valore);

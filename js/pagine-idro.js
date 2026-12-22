@@ -1,14 +1,10 @@
-// Le schermate di IdroMonitor: fiumi, bacini, pioggia, allerte, scelta delle stazioni.
+// Le schermate di IdroMonitor: fiumi, bacini, pioggia, scelta delle stazioni.
 // La sala operativa a schermo intero è in sala.js.
 
 import * as D from "./dati.js";
-import { COLORI, giorni, leggiAllerte, RISCHI } from "./allerte.js";
-import { ZONA } from "./config.js";
 import { caduta, classeOnda, conSoglie, èPiena, intensita, leggiCatalogo, leggiIdro, LIVELLI, livello, ondeInCorso, PIOGGE, statoFiume, ultimo, variazione } from "./idro.js";
 import { capo, indietro, nonTrovata, PDF, vuoto } from "./parti.js";
 import { dataBreve, dataLunga, esc, icona, numero, oggiIso, oraMs, piuGiorni, plurale, quantita, semplice } from "./util.js";
-
-const CFD = "https://www.regione.veneto.it/avvisiCFD";
 
 export const andamento = (v) => v === null ? "andamento non disponibile" : Math.abs(v) < 0.02 ? "stabile" : `${v > 0 ? "in salita, +" : "in calo, "}${numero(v)} m in un'ora`;
 
@@ -38,7 +34,7 @@ export function cartaFiume(s, piena) {
     <small>${u ? `${livello(s) < 0 ? "" : `${andamento(variazione(s.serie))}<br>`}rilevato il ${oraMs(u[0])}, a ${s.km} km da Pernumia` : "nessun dato ricevuto da ARPAV"}</small></div></a>`;
 }
 
-const FONTE = `Dati ARPAV non convalidati, con soglie del Centro Funzionale o scelte dal gruppo. Non sostituiscono i <a href="${CFD}" target="_blank" rel="noopener">bollettini del Centro Funzionale Decentrato</a>.`;
+const FONTE = `Dati ARPAV non convalidati, con soglie del Centro Funzionale o scelte dal gruppo. Non sostituiscono i <a href="#/allerte">bollettini del Centro Funzionale Decentrato</a>.`;
 
 function vecchi(n, tot) {
   return n ? `<p class="errore" style="margin-bottom:24px">${n === tot ? "I dati qui sotto sono vecchi" : `${plurale(n, "stazione ha un dato vecchio o mancante", "stazioni hanno dati vecchi o mancanti")}`}: guarda sempre l'ora di rilevazione prima di decidere.</p>` : "";
@@ -101,13 +97,9 @@ const percorrenza = (r) => (!r ? "tempo sconosciuto" : r.scarto ? `da ${quantita
 
 const STIMA = "Stima indicativa: guarda la salita a monte e il tempo che impiega a scendere. Non vede affluenti, casse di espansione, manovre idrauliche e rotture.";
 
-// Le cose da sapere subito, uguali in Home e in cima a IdroMonitor: allerte e piene in arrivo.
-export function avvisi(idro, allerte) {
+// Le piene in arrivo, uguali in Home e in cima a IdroMonitor.
+export function avvisi(idro) {
   const righe = [];
-  for (const g of giorni(allerte)) if (g.max > 0) {
-    const quali = Object.entries(RISCHI).filter(([k]) => g.giorno.rischi[k] > 0).map(([k, n]) => `${n.toLowerCase()} ${COLORI[g.giorno.rischi[k]].nome.toLowerCase().replace("allerta ", "")}`);
-    righe.push([g.max, "#/idromonitor/allerte", `${COLORI[g.max].nome} ${g.nome.toLowerCase()} in zona ${ZONA}`, `Rischio ${quali.join(", ")}`]);
-  }
   for (const { s, onda } of ondeInCorso(idro)) if (s.seguita && èPiena(onda, s)) righe.push([Math.max(1, onda.allerta_prevista), `#/idromonitor/${s.id}`, esc(s.nome), testoOnda(onda, s)]);
   return righe.map(([l, href, t, d]) => `<a class="avviso l${l}" href="${href}">${icona("warning")}<span><strong>${t}</strong><small>${d}</small></span></a>`).join("");
 }
@@ -117,18 +109,18 @@ export function avvisi(idro, allerte) {
 function testata(attiva, sotto) {
   const voce = (via, nome) => `<a href="#/idromonitor${via && `/${via}`}"${attiva === via ? ' aria-current="page"' : ""}>${nome}</a>`;
   return `${capo("IdroMonitor", sotto, `<a class="btn primo" href="#/idromonitor/sala">${icona("gauge")}Sala operativa</a><button class="btn" data-az="aggiorna-idro">${icona("arrows-clockwise")}Aggiorna</button>`)}
-    <nav class="segmenti filtri-idro" aria-label="Sezioni di IdroMonitor">${voce("", "Fiumi")}${voce("bacini", "Bacini")}${voce("pioggia", "Pioggia")}${voce("allerte", "Allerte")}</nav>`;
+    <nav class="segmenti filtri-idro" aria-label="Sezioni di IdroMonitor">${voce("", "Fiumi")}${voce("bacini", "Bacini")}${voce("pioggia", "Pioggia")}</nav>`;
 }
 
 const sceltaStazioni = (tipo) => `<a class="btn" href="#/idromonitor/scegli${tipo === "piogge" ? "/pioggia" : ""}">${icona("star")}Scegli ${tipo === "piogge" ? "i pluviometri" : "le stazioni"}</a>`;
 const report = `<button class="btn" data-az="report" data-quale="idro">${PDF}Report PDF</button>`;
 
 export async function fiumi() {
-  const [idro, allerte] = await Promise.all([leggiIdro(), leggiAllerte()]);
+  const idro = await leggiIdro();
   const { stazioni, piene } = idro;
   return {
     titolo: "IdroMonitor",
-    html: `${testata("", "Le tacche colorate sull'asta sono le tre soglie: ordinaria, moderata, elevata.")}${avvisi(idro, allerte)}
+    html: `${testata("", "Le tacche colorate sull'asta sono le tre soglie: ordinaria, moderata, elevata.")}${avvisi(idro)}
       ${vecchi(stazioni.filter((s) => livello(s) < 0).length, stazioni.length)}
       ${stazioni.length ? `<div class="fiumi">${stazioni.map((s) => cartaFiume(s, piene[s.id])).join("")}</div>` : vuoto("Non segui nessuna stazione.")}
       <div class="tasti sotto">${sceltaStazioni("fiumi")}${report}</div><p class="tenue">${FONTE}</p>`
@@ -171,27 +163,6 @@ export async function bacini(scelto) {
       ${mostrati.length ? `<div class="corsi">${mostrati.map((f) => filaFiume(f, idro.tutte.filter((s) => s.fiume === f), idro.piene)).join("")}</div>` : vuoto("Non segui nessuna stazione.", sceltaStazioni("fiumi"))}
       <p class="tenue">${STIMA}</p><p class="tenue">${FONTE}</p>`,
     dopo: (el) => { el.querySelector("#fiume").addEventListener("change", (e) => (location.hash = `#/idromonitor/bacini${e.target.value && `/${encodeURIComponent(e.target.value)}`}`)); }
-  };
-}
-
-export async function allerte() {
-  const a = await leggiAllerte();
-  const giorno = ({ nome, data, giorno: g, max }) => `<section class="allerta ${max === null ? "ln" : COLORI[max].classe}"><h2>${nome}, ${dataLunga(data)}</h2>${g
-    ? `<p class="livello stato">${max === null ? "Non leggibile" : COLORI[max].nome}</p><dl>${Object.entries(RISCHI).map(([k, n]) => `<div class="l${g.rischi[k] ?? "n"}"><dt>${n}</dt><dd class="stato">${g.rischi[k] === null ? "non leggibile" : COLORI[g.rischi[k]].nome}</dd></div>`).join("")}</dl>`
-    : `<p class="livello stato">Non disponibile</p><p>${nome === "Domani" ? "Il bollettino con la giornata di domani esce di solito tra le 14 e le 16." : "Non ho un bollettino che copra oggi: apri quello della Regione."}</p>`}</section>`;
-  const emesso = a && `${dataBreve(a.emesso.slice(0, 10))} alle ${a.emesso.slice(11)}`;
-  // Il sito della Regione a volte non risponde al gestionale: un elenco fermo farebbe credere
-  // che non ci sia niente di nuovo, quindi dopo due giorni non si mostra più.
-  const elenco = a?.bollettini || [], recenti = elenco[0]?.data >= piuGiorni(oggiIso(), -1) ? elenco : [];
-  return {
-    titolo: "Allerte",
-    html: `${testata("allerte", `Pernumia è nella zona ${ZONA}${a ? `: ${esc(a.zona)}` : ""}.`)}
-      <div class="allerte">${giorni(a).map(giorno).join("")}</div>
-      <p class="tenue sotto">${a ? `Dal bollettino nazionale emesso il ${emesso}, che riporta le valutazioni della Regione. ` : ""}Vento, neve, ghiaccio e caldo non sono compresi: si leggono solo nel documento della Regione, che è quello che fa fede.</p>
-      <section class="blocco"><header><h2>Bollettini del Centro Funzionale</h2></header>
-        <p><a class="btn primo" href="${CFD}" target="_blank" rel="noopener">${icona("file-text")}Apri i bollettini della Regione</a></p>
-        ${recenti.length ? `<ul class="lista sotto">${recenti.map((b) => `<li><a class="voce" href="${esc(b.url)}" target="_blank" rel="noopener"><span><strong>${esc(b.titolo)}</strong><small>${dataLunga(b.data)}, PDF</small></span>${icona("file-pdf")}</a></li>`).join("")}</ul>` : ""}</section>
-      <p class="tenue">Allerte: Dipartimento della Protezione Civile, dati aperti CC-BY 4.0. Bollettini: Regione del Veneto.</p>`
   };
 }
 

@@ -28,6 +28,10 @@ jobs:
         run: python3 -u scripts/aggiorna_idro.py
         timeout-minutes: 4
         continue-on-error: true
+      - name: Installa il lettore di PDF, se manca
+        run: command -v pdftoppm || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+        timeout-minutes: 2
+        continue-on-error: true
       - name: Aggiorna allerte e bollettini
         run: python3 -u scripts/aggiorna_allerte.py
         timeout-minutes: 4

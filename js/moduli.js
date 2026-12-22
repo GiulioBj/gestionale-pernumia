@@ -2,6 +2,7 @@
 
 import * as D from "./dati.js";
 import { TIPI } from "./config.js";
+import { leggiDestinatari, leggiTesto } from "./lettera.js";
 import { dataBreve, esc, oggiIso, piuMesi, quantita } from "./util.js";
 
 const unici = (v) => [...new Set(v.filter(Boolean))].sort((a, b) => a.localeCompare(b, "it"));
@@ -119,7 +120,9 @@ export function moduloAnnulla(id) {
 }
 
 export function leggiProtocollo(form) {
-  const v = leggi(form);
+  const v = { ...leggi(form), destinatari: leggiDestinatari(form), testo: leggiTesto(form) };
+  if (!v.destinatari.length) throw new Error("Scrivi almeno un destinatario.");
+  if (!v.testo) throw new Error("Scrivi il testo della lettera.");
   const anno = Number(v.data.slice(0, 4));
   if (D.numeroOccupato(anno, v.numero)) throw new Error(`Il numero ${D.sigla({ numero: v.numero, anno })} è già usato. Il prossimo libero è ${D.prossimoNumero(anno)}.`);
   return { ...v, anno };

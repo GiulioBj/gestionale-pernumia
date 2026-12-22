@@ -3,8 +3,10 @@
 import * as D from "./dati.js";
 import { DOTAZIONI, ENTE, TIPI } from "./config.js";
 import { leggiAllerte } from "./allerte.js";
+import { avvisiAllerte } from "./pagine-allerte.js";
 import { leggiIdro } from "./idro.js";
 import { campo } from "./moduli.js";
+import { accendiLettera, campoDestinatari, campoTesto, destinatari, leggiDestinatari, leggiTesto, nomeDestinatario, righe, testoHtml } from "./lettera.js";
 import { avvisi, cartaFiume, rigaPioggia } from "./pagine-idro.js";
 import { capo, indietro, nonTrovata, PDF, vuoto } from "./parti.js";
 import { dataBreve, dataLunga, esc, icona, iniziali, oggiIso, piuGiorni, plurale, quando, quantita } from "./util.js";
@@ -91,7 +93,7 @@ export function home() {
           ${urgenti.length ? `<ul class="lista">${urgenti.slice(0, 6).map((s) => rigaScadenza(s)).join("")}</ul>` : vuoto("Niente in scadenza nei prossimi giorni.")}
         </section>
         <div>
-          <section class="blocco"><header><h2>IdroMonitor</h2><a href="#/idromonitor">Fiumi, pioggia e allerte</a></header><div class="fiumi" id="fiumi-home"><p class="tenue">Leggo i livelli…</p></div></section>
+          <section class="blocco"><header><h2>IdroMonitor</h2><a href="#/idromonitor">Fiumi e pioggia</a></header><div class="fiumi" id="fiumi-home"><p class="tenue">Leggo i livelli…</p></div></section>
           <section class="blocco"><header><h2>Da riordinare</h2><a href="#/dotazioni/materiali">Magazzino</a></header>
             ${scorte.length ? `<ul class="lista">${scorte.map((r) => `<li><a class="voce" href="${via("materiali", r.id)}"><span><strong>${esc(r.nome)}</strong><small>${quantita(r.giacenza)} ${esc(r.unita)}, minimo ${quantita(r.minima)}</small></span>${icona("caret-right")}</a></li>`).join("")}</ul>` : vuoto("Le scorte sono sopra il minimo.")}
           </section>
@@ -102,7 +104,7 @@ export function home() {
       const area = el.querySelector("#fiumi-home");
       try {
         const [idro, allerte] = await Promise.all([leggiIdro(), leggiAllerte()]);
-        area.innerHTML = avvisi(idro, allerte) + idro.stazioni.slice(0, 2).map((s) => cartaFiume(s, idro.piene[s.id])).join("") + rigaPioggia(idro.piogge);
+        area.innerHTML = avvisiAllerte(allerte) + avvisi(idro) + idro.stazioni.slice(0, 2).map((s) => cartaFiume(s, idro.piene[s.id])).join("") + rigaPioggia(idro.piogge);
       } catch (e) {
         area.innerHTML = vuoto(esc(e.message));
       }
@@ -194,7 +196,7 @@ export function documenti() {
     titolo: "Documenti",
     html: `${capo("Documenti", `Il prossimo numero di protocollo è ${D.sigla({ numero: D.prossimoNumero(anno), anno })}.`, `<a class="btn primo" href="#/documenti/nuovo">${icona("plus")}${b ? "Riprendi la bozza" : "Nuovo protocollo"}</a>`)}
       <div class="due"><section class="blocco"><header><h2>Registro del protocollo</h2></header>
-        ${lista.length ? `<ul class="lista">${lista.map((p) => `<li><a class="voce" href="#/documenti/${p.id}"><span><strong class="${p.stato === "annullato" ? "barrato" : ""}">${esc(p.oggetto)}</strong><small>${D.sigla(p)} del ${dataBreve(p.data)} · ${esc(p.destinatari.split("\n")[0])}${p.stato === "annullato" ? ' · <span class="stato scaduta">annullato</span>' : ""}</small></span>${icona("caret-right")}</a></li>`).join("")}</ul>` : vuoto("Nessun protocollo registrato.")}
+        ${lista.length ? `<ul class="lista">${lista.map((p) => `<li><a class="voce" href="#/documenti/${p.id}"><span><strong class="${p.stato === "annullato" ? "barrato" : ""}">${esc(p.oggetto)}</strong><small>${D.sigla(p)} del ${dataBreve(p.data)} · ${esc(destinatari(p).map(nomeDestinatario).join(", "))}${p.stato === "annullato" ? ' · <span class="stato scaduta">annullato</span>' : ""}</small></span>${icona("caret-right")}</a></li>`).join("")}</ul>` : vuoto("Nessun protocollo registrato.")}
       </section>
       <section class="blocco"><header><h2>Report</h2></header><ul class="lista">${report.map(([k, t, d]) => `<li class="voce"><span><strong>${t}</strong><small>${d}</small></span><button class="btn piccolo" data-az="report" data-quale="${k}" aria-label="Scarica il PDF: ${t}">${PDF}PDF</button></li>`).join("")}</ul>
         <p class="tenue" style="margin-top:12px">La scheda PDF di un membro o di un mezzo si scarica dalla sua pagina.</p></section></div>`
@@ -202,13 +204,17 @@ export function documenti() {
 }
 
 function foglio(p) {
+  const colonna = ([nome, ...altro]) => `<p><strong>${esc(nome)}</strong><br>${altro.map(esc).join("<br>")}</p>`;
+  const elenco = (titolo, testo) => righe(testo).length ? `<p class="${titolo === "Allegati" ? "allegati" : "conoscenza"}"><strong>${titolo}:</strong><br>${righe(testo).map(esc).join("<br>")}</p>` : "";
   return `<article class="foglio" aria-label="Anteprima del documento">
-    <div class="carta">${ENTE.loghi.map((l) => `<img src="${l}" alt="">`).join("")}<div><strong>${esc(ENTE.riga1)}</strong>${esc(ENTE.riga2)}</div></div>
+    <div class="carta"><span>${ENTE.loghi.map((l) => `<img src="${l}" alt="">`).join("")}</span><div><strong>${esc(ENTE.riga1)}</strong>${esc(ENTE.provincia)}<b>${esc(ENTE.riga2)}</b><small>${esc(ENTE.iscrizione)}</small></div></div>
     ${p.stato === "annullato" ? `<p class="timbro">Annullato il ${dataBreve(p.annullatoIl)}: ${esc(p.motivo)}</p>` : ""}
-    <div class="riga"><strong>Prot. n. ${D.sigla(p)}</strong><span>${ENTE.citta}, ${dataLunga(p.data)}</span></div>
-    <p class="dest">${esc(p.destinatari)}</p><p><strong>Oggetto: ${esc(p.oggetto)}</strong></p><p class="testo">${esc(p.testo)}</p>
-    <p class="firma">${esc(p.ruoloFirma)}<br><strong>${esc(p.firmatario)}</strong></p>
-    <div class="piede">${ENTE.piede.map(esc).join("<br>")}</div></article>`;
+    <div class="riga"><strong>Prot. ${D.sigla(p)}</strong><span>${esc(p.luogo || ENTE.citta)}, ${dataBreve(p.data)}</span></div>
+    <p class="oggetto">Oggetto: <strong>${esc(p.oggetto)}</strong></p>
+    <div class="dest"><ul>${destinatari(p).map((d) => `<li>${esc(nomeDestinatario(d))}</li>`).join("")}</ul>${p.sede ? `<p>${esc(p.sede)}</p>` : ""}${elenco("Per conoscenza", p.conoscenza)}</div>
+    <div class="testo">${testoHtml(p.testo)}</div>
+    <p class="firma">${esc(p.ruoloFirma)}<br><strong>${esc(p.firmatario)}</strong></p>${elenco("Allegati", p.allegati)}
+    <div class="piede">${ENTE.piede.map(colonna).join("")}</div></article>`;
 }
 
 export function nuovoProtocollo(filtri) {
@@ -217,34 +223,41 @@ export function nuovoProtocollo(filtri) {
     const p = { ...b, anno: Number(b.data.slice(0, 4)) };
     return {
       titolo: "Controlla il protocollo",
-      html: `${indietro("#/documenti/nuovo", "Torna a modificare")}${capo("Controlla prima di confermare", `Con la conferma il numero ${D.sigla(p)} diventa definitivo e il testo non si modifica più.`, `<button class="btn primo" data-az="conferma-protocollo">${icona("check")}Conferma e scarica PDF</button>`)}<div style="max-width:760px">${foglio(p)}</div>`
+      html: `${indietro("#/documenti/nuovo", "Torna a modificare")}${capo("Controlla prima di confermare", `Con la conferma il numero ${D.sigla(p)} diventa definitivo e il testo non si modifica più. Se la lettera è lunga, il PDF la divide in più pagine.`, `<button class="btn primo" data-az="conferma-protocollo">${icona("check")}Conferma e scarica PDF</button>`)}<div style="max-width:760px">${foglio(p)}</div>`
     };
   }
   const oggi = oggiIso(), imp = D.impostazioni();
-  const v = b || { data: oggi, numero: D.prossimoNumero(Number(oggi.slice(0, 4))), firmatario: imp.firmatario, ruoloFirma: imp.ruoloFirma };
+  const v = b || { data: oggi, numero: D.prossimoNumero(Number(oggi.slice(0, 4))), luogo: ENTE.citta, firmatario: imp.firmatario, ruoloFirma: imp.ruoloFirma };
+  const anno0 = Number((v.data || oggi).slice(0, 4));
   return {
     titolo: "Nuovo protocollo",
     html: `${indietro("#/documenti", "Documenti")}${capo("Nuovo protocollo", "La bozza si salva da sola mentre scrivi.", b ? `<button class="btn quieto pericolo" data-az="butta-bozza">Elimina bozza</button>` : "")}
       <form class="modulo doppio" data-modulo="protocollo" style="max-width:760px"><p class="errore" role="alert"></p>
-        ${campo({ k: "numero", l: "Numero", tipo: "number", min: 1, passo: 1, obbl: true, aiuto: "Proposto in base all'ultimo usato nell'anno." }, v.numero)}
+        ${campo({ k: "numero", l: "Numero", tipo: "number", min: 1, passo: 1, obbl: true, aiuto: `Il prossimo libero è ${D.sigla({ numero: D.prossimoNumero(anno0), anno: anno0 })}.` }, v.numero)}
         ${campo({ k: "data", l: "Data", tipo: "date", obbl: true, min: "2000-01-01", max: "2100-12-31" }, v.data)}
+        ${campo({ k: "luogo", l: "Luogo", obbl: true, intero: true }, v.luogo ?? ENTE.citta)}
         ${campo({ k: "oggetto", l: "Oggetto", obbl: true, intero: true }, v.oggetto)}
-        ${campo({ k: "destinatari", l: "Destinatari", tipo: "textarea", righe: 3, obbl: true, aiuto: "Uno per riga, come devono comparire sulla lettera." }, v.destinatari)}
-        ${campo({ k: "testo", l: "Testo", tipo: "textarea", righe: 11, obbl: true }, v.testo)}
+        ${campoDestinatari(destinatari(v))}
+        ${campo({ k: "sede", l: "Riga sotto i destinatari", intero: true, lista: ["Loro sedi", "Sua sede", "Sede"] }, v.sede)}
+        ${campo({ k: "conoscenza", l: "Per conoscenza", tipo: "textarea", righe: 2, aiuto: "Uno per riga." }, v.conoscenza)}
+        ${campoTesto(v.testo)}
+        ${campo({ k: "allegati", l: "Allegati", tipo: "textarea", righe: 2, aiuto: "Uno per riga: compaiono in fondo alla lettera." }, v.allegati)}
         ${campo({ k: "ruoloFirma", l: "Ruolo di chi firma", obbl: true }, v.ruoloFirma)}
         ${campo({ k: "firmatario", l: "Nome di chi firma", obbl: true, lista: D.elenco("membri").map((m) => `${m.nome} ${m.cognome}`) }, v.firmatario)}
         <div class="intero"><button class="btn primo">Vai all'anteprima${icona("arrow-right")}</button></div></form>`,
     dopo: (el) => {
       const form = el.querySelector("form");
-      let anno = Number(v.data.slice(0, 4));
-      form.addEventListener("input", (e) => {
+      let anno = anno0;
+      const salva = (e) => {
         // cambiando anno riparte la numerazione, quindi si ripropone il numero
         const nuovo = Number(form.elements.data.value.slice(0, 4));
-        if (e.target.name === "data" && nuovo >= 2000 && nuovo !== anno) form.elements.numero.value = D.prossimoNumero(anno = nuovo);
+        if (e?.target.name === "data" && nuovo >= 2000 && nuovo !== anno) form.elements.numero.value = D.prossimoNumero(anno = nuovo);
         const dati = {};
         for (const c of form.elements) if (c.name) dati[c.name] = c.type === "number" ? Number(c.value) || "" : c.value;
-        D.salvaBozza(dati);
-      });
+        D.salvaBozza({ ...dati, destinatari: leggiDestinatari(form), testo: leggiTesto(form) });
+      };
+      form.addEventListener("input", salva);
+      accendiLettera(form, salva);
     }
   };
 }
@@ -264,13 +277,13 @@ export function protocollo(id) {
 
 export function impostazioni() {
   const i = D.impostazioni(), tema = document.documentElement.dataset.tema;
-  const anno = Number(oggiIso().slice(0, 4)), usati = D.protocolli().some((p) => p.anno === anno);
+  const anno = Number(oggiIso().slice(0, 4));
   return {
     titolo: "Impostazioni",
     html: `${capo("Impostazioni")}<div class="due"><div>
       <section class="blocco"><form class="modulo doppio" data-modulo="impostazioni"><p class="errore" role="alert"></p>
         ${campo({ k: "preavviso", l: "Avvisa quanti giorni prima", tipo: "number", min: 1, max: 365, passo: 1, obbl: true }, i.preavviso)}
-        ${campo({ k: "primoNumero", l: `Primo protocollo del ${anno}`, tipo: "number", min: 1, passo: 1, obbl: true, aiuto: usati ? "Nel registro ci sono già numeri di quest'anno: si continua da quelli." : "Se hai già usato numeri su carta, scrivi il successivo." }, i.annoPrimo === anno ? i.primoNumero : 1)}
+        ${campo({ k: "primoNumero", l: `Primo protocollo del ${anno}`, tipo: "number", min: 1, passo: 1, obbl: true, aiuto: `Il prossimo sarà ${D.sigla({ numero: D.prossimoNumero(anno), anno })}. Se hai già usato numeri su carta, scrivi il successivo.` }, D.primoNumero(anno))}
         ${campo({ k: "ruoloFirma", l: "Ruolo di chi firma di solito", obbl: true }, i.ruoloFirma)}
         ${campo({ k: "firmatario", l: "Nome di chi firma di solito", obbl: true }, i.firmatario)}
         <div class="intero"><button class="btn primo">Salva</button></div></form></section></div><div>

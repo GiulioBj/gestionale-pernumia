@@ -3,13 +3,14 @@
 export const ENTE = {
   nome: "Protezione Civile Pernumia",
   riga1: "Comune di Pernumia",
-  riga2: "Gruppo comunale di Protezione Civile",
+  riga2: "Gruppo Comunale Volontari Protezione Civile",
+  provincia: "Provincia di Padova",
+  iscrizione: "Iscr. Reg. Veneto PCVOL-05-B-1048-PD-02",
   loghi: ["img/stemma-comune-pernumia.png", "img/emblema-protezione-civile.png"],
   colore: "#306412",
   piede: [
-    "Gruppo comunale di Protezione Civile del Comune di Pernumia",
-    "Piazza Ruzante, 1 - 35020 Pernumia (PD) - Tel. 0429 779040",
-    "comune@comune.pernumia.pd.it - PEC pernumia.pd@cert.ip-veneto.net - www.comune.pernumia.pd.it"
+    ["Comune di Pernumia, Servizio di Protezione Civile", "Piazza Ruzante, 1 - 35020 Pernumia (Padova)", "Tel. 0429779040 - 0429779240, fax 0429778138"],
+    ["Gruppo Comunale Volontari, Sede Operativa", "Viale Rimembranza, 30 - 35020 Pernumia (Padova)", "Tel./fax 0429779555, email pc.pernumia@libero.it"]
   ],
   sigla: "PCPERN",
   citta: "Pernumia"
@@ -17,6 +18,9 @@ export const ENTE = {
 
 const LUOGO = { k: "luogo", l: "Dove si trova", suggerimenti: "luoghi" };
 const NOTE = { k: "note", l: "Note", tipo: "textarea" };
+
+// Le lettere fino alla 07/2026 sono state scritte fuori dal gestionale.
+export const PRIMO_PROTOCOLLO = { anno: 2026, numero: 8 };
 
 // Un solo elenco descrive campi, etichette e tipi di scadenza di ogni archivio:
 // moduli, schede, ricerca e PDF si costruiscono da qui.

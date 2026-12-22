@@ -9,8 +9,9 @@ Sito statico: solo HTML, CSS e JavaScript, senza Node e senza server. Lo pubblic
 - **Home**: cosa è scaduto, cosa scade, fiumi, scorte da riordinare
 - **Scadenze**: elenco unico di membri, mezzi, D.P.I., attrezzature e materiali, con rinnovo
 - **Dotazioni**: schede, ricerca, carico e scarico dei materiali
-- **IdroMonitor** (dati ARPAV): livelli dei fiumi con soglie e grafico, pioggia ora per ora; scelta fra 120 stazioni e 202 pluviometri; stazioni in ordine da monte a valle con la stima dell'arrivo della piena; allerte per la zona di Pernumia (E1) e bollettini del Centro Funzionale; sala operativa a schermo intero
-- **Documenti**: report PDF e protocollo numerato, tutti con la stessa intestazione
+- **IdroMonitor** (dati ARPAV): livelli dei fiumi con soglie e grafico, pioggia ora per ora; scelta fra 120 stazioni e 202 pluviometri; stazioni in ordine da monte a valle con la stima dell'arrivo della piena; sala operativa a schermo intero
+- **Allerte**: livelli di oggi e domani per la zona di Pernumia (E1), collegamenti ai bollettini CFD della Regione e bollettino nazionale completo da leggere nel sito
+- **Documenti**: report PDF e protocollo numerato, tutti con la stessa intestazione, anche su più pagine
 
 ## Limiti della prova
 
@@ -21,7 +22,7 @@ Sito statico: solo HTML, CSS e JavaScript, senza Node e senza server. Lo pubblic
 
 ## Pubblicazione
 
-`.github/workflows/pubblica.yml` pubblica a ogni modifica su `main` e a orario (GitHub può ritardare), dopo aver scaricato fiumi e pioggia da ARPAV, allerte dal Dipartimento della Protezione Civile (dati aperti, CC-BY 4.0) ed elenco dei bollettini dalla Regione. Si attiva da **Settings > Pages > Source: GitHub Actions**. GitHub sospende gli aggiornamenti a orario se il repository resta fermo per 60 giorni: si riattivano dalla scheda **Actions**.
+`.github/workflows/pubblica.yml` pubblica a ogni modifica su `main` e a orario (GitHub può ritardare), dopo aver scaricato fiumi e pioggia da ARPAV, allerte e bollettino completo dal Dipartimento della Protezione Civile (dati aperti, CC-BY 4.0) ed elenco dei bollettini dalla Regione. Si attiva da **Settings > Pages > Source: GitHub Actions**. GitHub sospende gli aggiornamenti a orario se il repository resta fermo per 60 giorni: si riattivano dalla scheda **Actions**.
 
 Il sito legge ARPAV anche direttamente dal browser quando il file ha più di 20 minuti o si preme **Aggiorna**. Se non riesce, resta l'ultimo dato, che dopo 3 ore compare come vecchio. `dati/idro.json` nel repository è vuoto: lo riempie la pubblicazione.
 
