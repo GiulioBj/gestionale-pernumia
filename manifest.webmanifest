@@ -1,0 +1,11 @@
+{
+  "name": "Gestionale Protezione Civile Pernumia",
+  "short_name": "PC Pernumia",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f5f1",
+  "theme_color": "#1c3d0a",
+  "icons": [{ "src": "img/icona.png", "sizes": "any", "type": "image/png" }]
+}

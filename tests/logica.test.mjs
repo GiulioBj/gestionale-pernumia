@@ -1,0 +1,80 @@
+// Prove delle regole che non devono sbagliare. Si lanciano con: node --test
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const memoria = new Map();
+globalThis.localStorage = { getItem: (k) => memoria.get(k) ?? null, setItem: (k, v) => memoria.set(k, v), removeItem: (k) => memoria.delete(k) };
+
+const U = await import("../js/util.js");
+const D = await import("../js/dati.js");
+const I = await import("../js/idro.js");
+
+const nuova = () => { memoria.clear(); D.carica(); };
+const lettera = (numero, anno) => ({ numero, anno, data: `${anno}-05-01`, oggetto: "x", destinatari: "y", testo: "z", firmatario: "a", ruoloFirma: "b" });
+
+test("date: mesi corti, cambio ora e anno bisestile", () => {
+  assert.equal(U.piuMesi("2027-01-31", 1), "2027-02-28");
+  assert.equal(U.piuMesi("2028-02-29", 12), "2029-02-28");
+  assert.equal(U.piuMesi("2026-12-15", 24), "2028-12-15");
+  assert.equal(U.giorniA("2027-03-29", "2027-03-27"), 2);
+});
+
+test("scadenze: oggi è ancora in scadenza, ieri è scaduta", () => {
+  nuova();
+  assert.equal(D.statoDi(-1), "scaduta");
+  assert.equal(D.statoDi(0), "vicina");
+  assert.equal(D.statoDi(30), "vicina");
+  assert.equal(D.statoDi(31), "regolare");
+});
+
+test("protocollo: numero successivo, doppioni rifiutati, annullati occupati, anno nuovo da 1", () => {
+  nuova();
+  const anno = Number(U.oggiIso().slice(0, 4));
+  assert.equal(D.prossimoNumero(anno), 2);
+  const p = D.confermaProtocollo(lettera(7, anno));
+  assert.equal(D.prossimoNumero(anno), 8);
+  D.annullaProtocollo(p.id, "errore");
+  assert.equal(D.prossimoNumero(anno), 8);
+  assert.throws(() => D.confermaProtocollo(lettera(7, anno)), /già usato/);
+  assert.throws(() => D.confermaProtocollo(lettera(1.5, anno)), /intero/);
+  assert.equal(D.prossimoNumero(anno + 1), 1);
+  assert.equal(D.sigla({ numero: 13, anno: 2026 }), "013/2026");
+});
+
+test("magazzino: non si va sotto zero", () => {
+  nuova();
+  const r = D.elenco("materiali")[0];
+  assert.throws(() => D.movimento(r.id, -(r.giacenza + 1), ""), /ci sono solo/);
+  D.movimento(r.id, -20, "prova");
+  assert.equal(D.trova("materiali", r.id).giacenza, 400);
+});
+
+test("eliminare un membro libera i suoi D.P.I. e si può annullare", () => {
+  nuova();
+  const d = D.elenco("dpi").find((x) => x.membroId), m = d.membroId;
+  const annulla = D.elimina("membri", m);
+  assert.equal(d.membroId, "");
+  annulla();
+  assert.equal(d.membroId, m);
+  assert.ok(D.trova("membri", m));
+});
+
+test("copia di sicurezza: andata e ritorno, file estranei rifiutati", () => {
+  nuova();
+  const copia = D.esporta();
+  D.elimina("mezzi", D.elenco("mezzi")[0].id);
+  D.importa(copia);
+  assert.equal(D.elenco("mezzi").length, 4);
+  assert.throws(() => D.importa("{}"), /non è una copia/);
+  assert.throws(() => D.importa("ciao"), /leggibile/);
+});
+
+test("fiumi: soglie, dato vecchio e orari italiani", () => {
+  const ora = Date.UTC(2026, 11, 22, 12);
+  const s = (v, t = ora) => ({ soglie: { ordinaria: 1, moderata: 2, elevata: 3 }, serie: [[t, v]] });
+  assert.deepEqual([0.9, 1, 2, 2.1, 3, 3.1].map((v) => I.livello(s(v), ora)), [0, 1, 1, 2, 2, 3]);
+  assert.equal(I.livello(s(5, ora - 4 * 3600e3), ora), -1);
+  assert.equal(I.msItalia("2026-12-22T13:00:00"), ora);
+  assert.equal(I.msItalia("2026-07-01T14:00:00"), Date.UTC(2026, 6, 1, 12));
+  assert.equal(I.variazione([[0, 1], [3600e3, 1.5]]), 0.5);
+});
