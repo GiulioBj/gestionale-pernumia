@@ -39,11 +39,16 @@ def main():
     for s in dati["stazioni"]:
         try:
             with urllib.request.urlopen(API + s["id"], timeout=20) as r:
-                serie = [p for p in serie_da_api(json.load(r)) if p[0] >= limite]
+                risposta = json.load(r)
+            serie = [p for p in serie_da_api(risposta) if p[0] >= limite]
             if not serie:
                 raise ValueError("nessun livello nelle ultime 72 ore")
             s["serie"] = serie
             riuscite += 1
+            istanti = len({p[0] for p in serie})
+            print(f"{s['nome']}: {len(serie)} misure, {istanti} orari diversi, ultime {serie[-3:]}")
+            if istanti < len(serie):
+                print("  orari doppi, ultime righe di ARPAV:", json.dumps(risposta["data"][-3:], ensure_ascii=False))
         except (OSError, ValueError) as errore:
             print(f"::warning::{s['nome']}: {errore}")
     if riuscite:
