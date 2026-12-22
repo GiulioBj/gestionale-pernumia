@@ -263,7 +263,7 @@ export async function fiume(id) {
     ["Origine delle soglie", conSoglie(s) ? ORIGINE[s.fonte_soglie] : "Nessuna soglia disponibile"]];
   return {
     titolo: s.nome,
-    html: `${indietro("#/idromonitor", "IdroMonitor")}${capo(s.nome, [u && `Rilevato il ${oraMs(u[0])}`, s.arpav && `ARPAV la chiama «${esc(s.arpav)}»`].filter(Boolean).join(". "), `<button class="btn" data-az="segui" data-id="${s.id}" data-si="${s.seguita ? "" : 1}">${icona("star")}${s.seguita ? "Non seguire più" : "Segui"}</button>`)}${vecchi(livello(s) < 0 ? 1 : 0, 1)}
+    html: `${indietro("#/idromonitor", "IdroMonitor")}${capo(s.nome, u ? `Rilevato il ${oraMs(u[0])}` : "", `<button class="btn" data-az="segui" data-id="${s.id}" data-si="${s.seguita ? "" : 1}">${icona("star")}${s.seguita ? "Non seguire più" : "Segui"}</button>`)}${vecchi(livello(s) < 0 ? 1 : 0, 1)}
       <div class="due"><div><section class="blocco"><header><h2>Ultimi 3 giorni disponibili</h2></header><figure class="grafico"><p class="lettura" id="lettura"></p><div id="tela"></div>${piene[s.id]?.onda?.stato === "in_arrivo" ? `<p class="tenue">Il tratteggio è la salita stimata.</p>` : ""}</figure></section>
       <section class="blocco"><header><h2>Arrivo della piena</h2>${s.fiume ? `<a href="#/idromonitor/bacini/${encodeURIComponent(s.fiume)}">Tutto il fiume</a>` : ""}</header>${previsione(s, piene[s.id])}</section></div>
       <section class="blocco"><header><h2>Adesso</h2></header><dl class="dati ${l.classe}">${righe.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl></section></div><p class="tenue">${FONTE}</p>`,

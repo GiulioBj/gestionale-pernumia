@@ -1,6 +1,6 @@
 // Prima la rete, poi la copia salvata: con internet si vede sempre la versione nuova,
 // senza internet il sito si apre lo stesso.
-const CACHE = "gestionale-7";
+const CACHE = "gestionale-8";
 
 // Tutto quello che serve anche alla prima volta senza rete, PDF compresi.
 const FILE = ["./", "css/app.css", "manifest.webmanifest", "dati/idro.json", "dati/catalogo.json", "dati/allerte.json",
