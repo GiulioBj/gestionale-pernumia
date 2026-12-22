@@ -1,4 +1,4 @@
-// Livelli dei fiumi: lettura dei dati e calcoli. Stesse regole del gestionale originale.
+// IdroMonitor, fiumi e pioggia: lettura dei dati e calcoli. Stesse regole del gestionale originale.
 
 export const LIVELLI = {
   3: { nome: "Soglia elevata", classe: "l3" },
@@ -58,28 +58,72 @@ export function serieDaApi(json) {
   return new Set(serie.map((p) => p[0])).size === serie.length ? serie : [];
 }
 
-async function diretta(s) {
-  const r = await fetch(API + s.id, { signal: AbortSignal.timeout(8000) });
-  if (!r.ok) throw new Error();
-  const serie = serieDaApi(await r.json()).filter((p) => p[0] > Date.now() - 72 * 3600e3);
-  if (!serie.length) throw new Error();
-  s.serie = serie;
+const ORA = 3600e3;
+
+// Millimetri ora per ora nelle ultime 48 ore; ARPAV dà la pioggia caduta ogni 5 minuti.
+export function pioggiaDaApi(json) {
+  const punti = new Map();
+  for (const x of Array.isArray(json?.data) ? json.data : []) {
+    if (x?.tipo !== "PREC" || x.valore === null || x.valore === "") continue;
+    const t = msItalia(String(x.dataora)), v = Number(String(x.valore).replace(",", "."));
+    if (Number.isFinite(t) && Number.isFinite(v)) punti.set(t, v);
+  }
+  if (!punti.size) return null;
+  const fine = Math.max(...punti.keys()), ore = Array(48).fill(0);
+  punti.forEach((v, t) => { const i = Math.floor((fine - t) / ORA); if (i < 48) ore[47 - i] += v; });
+  return { fine, ore: ore.map((v) => Math.round(v * 10) / 10) };
 }
 
-// Prima il file pubblicato con il sito (lo aggiorna GitHub ogni mezz'ora). Se è vecchio si prova
+export const caduta = (p, ore) => Math.round(p.ore.slice(-ore).reduce((a, b) => a + b, 0) * 10) / 10;
+
+export const PIOGGE = {
+  3: { nome: "Molto forte", classe: "l3" }, 2: { nome: "Forte", classe: "l2" }, 1: { nome: "Moderata", classe: "l1" },
+  0: { nome: "Debole o assente", classe: "l0" }, "-1": { nome: "Dato vecchio", classe: "ln" }
+};
+
+// intensità nell'ultima ora misurata
+export function intensita(p, ora = Date.now()) {
+  if (ora - p.fine > TRE_ORE) return -1;
+  const mm = caduta(p, 1);
+  return mm >= 30 ? 3 : mm >= 10 ? 2 : mm >= 2.5 ? 1 : 0;
+}
+
+const PERNUMIA = [45.2641, 11.7983];
+const distanza = (s) => Math.hypot((s.lat - PERNUMIA[0]) * 111.2, (s.lon - PERNUMIA[1]) * 78.3);
+
+async function chiedi(id) {
+  const r = await fetch(API + id, { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error("ARPAV non risponde.");
+  return r.json();
+}
+
+async function aggiornaFiume(s) {
+  const serie = serieDaApi(await chiedi(s.id)).filter((p) => p[0] > Date.now() - 72 * ORA);
+  if (serie.length) s.serie = serie;
+}
+
+async function aggiornaPioggia(p) {
+  Object.assign(p, pioggiaDaApi(await chiedi(p.id)) || {});
+}
+
+// Prima il file pubblicato con il sito, che GitHub aggiorna più volte al giorno. Se è vecchio si prova
 // a leggere ARPAV direttamente: riesce solo se ARPAV lo permette ai siti esterni.
-export async function leggiFiumi(forza = false) {
-  if (dati && !forza) return dati;
-  const r = await fetch("dati/fiumi.json", { cache: "no-cache" });
-  if (!r.ok) throw new Error("Non riesco a leggere i livelli dei fiumi.");
-  const letto = await r.json();
-  if (letto.stazioni.some((s) => vecchio(s, Date.now() + TRE_ORE - 45 * 60e3))) {
+export async function leggiIdro(forza = false) {
+  if (dati && !forza && Date.now() - dati.letto < 10 * 60e3) return dati;
+  const r = await fetch("dati/idro.json", { cache: "no-cache" });
+  if (!r.ok) throw new Error("Non riesco a leggere i dati di IdroMonitor.");
+  const nuovi = await r.json();
+  const limite = Date.now() - 45 * 60e3;
+  if (nuovi.stazioni.some((s) => !ultimo(s) || ultimo(s)[0] < limite)) {
     try {
-      await diretta(letto.stazioni[0]);
-      await Promise.allSettled(letto.stazioni.slice(1).map(diretta));
+      await aggiornaFiume(nuovi.stazioni[0]);
+      await Promise.allSettled([...nuovi.stazioni.slice(1).map(aggiornaFiume), ...nuovi.piogge.map(aggiornaPioggia)]);
     } catch { /* si resta sull'ultimo dato pubblicato, con la sua ora in vista */ }
   }
-  // prima chi è più vicino a una soglia superata, poi in ordine alfabetico
-  letto.stazioni.sort((a, b) => livello(b) - livello(a) || a.nome.localeCompare(b.nome, "it"));
-  return (dati = letto);
+  // prima chi ha superato una soglia, poi i più vicini a Pernumia
+  nuovi.stazioni.sort((a, b) => livello(b) - livello(a) || distanza(a) - distanza(b));
+  nuovi.piogge.sort((a, b) => intensita(b) - intensita(a) || a.km - b.km);
+  nuovi.stazioni.forEach((s) => (s.km = Math.round(distanza(s))));
+  nuovi.letto = Date.now();
+  return (dati = nuovi);
 }

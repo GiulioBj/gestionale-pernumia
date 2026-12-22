@@ -71,3 +71,6 @@ export function scaricaFile(nome, contenuto, tipo) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
+
+// quantità: virgola italiana e decimali solo se servono
+export const quantita = (v) => Number(v).toLocaleString("it-IT", { maximumFractionDigits: 2 });

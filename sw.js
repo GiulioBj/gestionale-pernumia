@@ -1,8 +1,16 @@
 // Prima la rete, poi la copia salvata: con internet si vede sempre la versione nuova,
 // senza internet il sito si apre lo stesso.
-const CACHE = "gestionale-1";
+const CACHE = "gestionale-2";
 
-self.addEventListener("install", () => self.skipWaiting());
+// Tutto quello che serve anche alla prima volta senza rete, PDF compresi.
+const FILE = ["./", "css/app.css", "manifest.webmanifest", "dati/idro.json",
+  ...["app", "config", "dati", "demo", "idro", "moduli", "pagine", "pdf", "util"].map((n) => `js/${n}.js`),
+  ...["400", "600", "700"].map((n) => `font/titillium-web-latin-${n}-normal.woff2`), "font/titillium-400.ttf", "font/titillium-700.ttf",
+  "img/icone.svg", "img/icona.png", "img/emblema-protezione-civile.png", "img/stemma-comune-pernumia.png",
+  "vendor/jspdf.umd.min.js", "vendor/jspdf.plugin.autotable.min.js"];
+
+self.addEventListener("install", (e) => e.waitUntil(
+  caches.open(CACHE).then((c) => c.addAll(FILE)).then(() => self.skipWaiting())));
 
 self.addEventListener("activate", (e) => e.waitUntil(
   caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith("gestionale-") && n !== CACHE).map((n) => caches.delete(n))))

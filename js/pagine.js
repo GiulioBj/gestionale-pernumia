@@ -2,9 +2,9 @@
 
 import * as D from "./dati.js";
 import { DOTAZIONI, ENTE, TIPI } from "./config.js";
-import { LIVELLI, leggiFiumi, livello, ultimo, variazione } from "./idro.js";
+import { caduta, intensita, LIVELLI, leggiIdro, livello, PIOGGE, ultimo, variazione } from "./idro.js";
 import { campo } from "./moduli.js";
-import { dataBreve, dataLunga, esc, icona, iniziali, numero, oggiIso, oraMs, piuGiorni, plurale, quando } from "./util.js";
+import { dataBreve, dataLunga, esc, icona, iniziali, numero, oggiIso, oraMs, piuGiorni, plurale, quando, quantita } from "./util.js";
 
 const via = (tipo, id) => (tipo === "membri" ? `#/membri/${id}` : `#/dotazioni/${tipo}/${id}`);
 const h1 = (t) => `<h1 tabindex="-1">${esc(t)}</h1>`;
@@ -45,7 +45,7 @@ export function scadenze(filtri) {
     const q = new URLSearchParams();
     if (nuovoStato) q.set("stato", nuovoStato);
     if (nuovaArea) q.set("area", nuovaArea);
-    return `#/scadenze${q.size ? `?${q}` : ""}`;
+    return `#/scadenze${q.toString() && `?${q}`}`;
   };
   const scelta = (k, nome, n) => `<a href="${link(k, area)}"${k === stato ? ' aria-current="true"' : ""}>${nome} <span>${n}</span></a>`;
   const gruppi = [["scaduta", "Scadute"], ["vicina", `Entro ${pre} giorni`], ["regolare", "Più avanti"]];
@@ -99,9 +99,9 @@ export function home() {
           ${urgenti.length ? `<ul class="lista">${urgenti.slice(0, 6).map((s) => rigaScadenza(s)).join("")}</ul>` : vuoto("Niente in scadenza nei prossimi giorni.")}
         </section>
         <div>
-          <section class="blocco"><header><h2>Fiumi</h2><a href="#/fiumi">Tutti i livelli</a></header><div class="fiumi" id="fiumi-home"><p class="tenue">Leggo i livelli…</p></div></section>
+          <section class="blocco"><header><h2>IdroMonitor</h2><a href="#/idromonitor">Fiumi e pioggia</a></header><div class="fiumi" id="fiumi-home"><p class="tenue">Leggo i livelli…</p></div></section>
           <section class="blocco"><header><h2>Da riordinare</h2><a href="#/dotazioni/materiali">Magazzino</a></header>
-            ${scorte.length ? `<ul class="lista">${scorte.map((r) => `<li><a class="voce" href="${via("materiali", r.id)}"><span><strong>${esc(r.nome)}</strong><small>${r.giacenza} ${esc(r.unita)}, minimo ${r.minima}</small></span>${icona("caret-right")}</a></li>`).join("")}</ul>` : vuoto("Le scorte sono sopra il minimo.")}
+            ${scorte.length ? `<ul class="lista">${scorte.map((r) => `<li><a class="voce" href="${via("materiali", r.id)}"><span><strong>${esc(r.nome)}</strong><small>${quantita(r.giacenza)} ${esc(r.unita)}, minimo ${quantita(r.minima)}</small></span>${icona("caret-right")}</a></li>`).join("")}</ul>` : vuoto("Le scorte sono sopra il minimo.")}
           </section>
           <section class="blocco"><header><h2>Membri</h2></header><ul class="lista"><li><a class="voce" href="#/membri"><span><strong>${plurale(D.elenco("membri").length, "membro", "membri")}</strong><small>Contatti, corsi e idoneità</small></span>${icona("caret-right")}</a></li></ul></section>
         </div>
@@ -109,7 +109,7 @@ export function home() {
     dopo: async (el) => {
       const area = el.querySelector("#fiumi-home");
       try {
-        area.innerHTML = (await leggiFiumi()).stazioni.slice(0, 2).map(cartaFiume).join("");
+        area.innerHTML = await leggiIdro().then(({ stazioni, piogge }) => stazioni.slice(0, 2).map(cartaFiume).join("") + rigaPioggia(piogge));
       } catch (e) {
         area.innerHTML = vuoto(esc(e.message));
       }
@@ -122,7 +122,7 @@ export function home() {
 function voceRecord(tipo, r, conTipo) {
   const T = TIPI[tipo], s = D.scadenzeDi(tipo, r)[0];
   const destra = tipo === "materiali" && !(s && s.stato !== "regolare")
-    ? `<small class="${D.sottoScorta(r) ? "stato vicina" : ""}">${r.giacenza} ${esc(r.unita)}${D.sottoScorta(r) ? `, minimo ${r.minima}` : ""}</small>`
+    ? `<small class="${D.sottoScorta(r) ? "stato vicina" : ""}">${quantita(r.giacenza)} ${esc(r.unita)}${D.sottoScorta(r) ? `, minimo ${quantita(r.minima)}` : ""}</small>`
     : s ? `<small class="stato ${s.stato}">${s.stato === "regolare" ? "in regola" : quando(s.giorni)}</small>` : "";
   const chi = tipo === "dpi" && r.membroId ? D.nomeMembro(r.membroId) : r.luogo;
   return `<li><a class="voce con-segno" href="${via(tipo, r.id)}"><span class="segno" aria-hidden="true">${tipo === "membri" ? esc(iniziali(r)) : icona(T.icona)}</span>
@@ -167,7 +167,7 @@ export function scheda(tipo, id) {
     if (c.tipo === "tel") return `<a href="tel:${esc(v.replace(/\s/g, ""))}">${esc(v)}</a>`;
     if (c.tipo === "email") return `<a href="mailto:${esc(v)}">${esc(v)}</a>`;
     if (c.tipo === "membro") return D.nomeMembro(v) ? `<a href="#/membri/${esc(v)}">${esc(D.nomeMembro(v))}</a>` : "";
-    return esc(c.k === "km" ? v.toLocaleString("it-IT") : v);
+    return esc(c.tipo === "number" && c.k !== "anno" ? quantita(v) : v);
   };
   const righe = T.campi.filter((c) => c.k !== "giacenza").map((c) => [c.l, valore(c)]).filter(([, v]) => v);
   const sc = D.scadenzeDi(tipo, r);
@@ -177,13 +177,13 @@ export function scheda(tipo, id) {
     html: `${indietro(tipo === "membri" ? "#/membri" : `#/dotazioni/${tipo}`, T.plurale)}
       ${capo(T.titolo(r), esc(T.sotto(r)), `<button class="btn" data-az="modifica" ${dati}>${icona("pencil-simple")}Modifica</button><button class="btn" data-az="pdf-scheda" ${dati}>${PDF}Scheda PDF</button>`)}
       <div class="due"><div>
-        ${tipo === "materiali" ? `<section class="blocco"><header><h2>In magazzino</h2></header><p class="quantita"><b>${r.giacenza}</b> ${esc(r.unita)} ${D.sottoScorta(r) ? `<span class="stato vicina">sotto il minimo di ${r.minima}</span>` : ""}</p>
+        ${tipo === "materiali" ? `<section class="blocco"><header><h2>In magazzino</h2></header><p class="quantita"><b>${quantita(r.giacenza)}</b> ${esc(r.unita)} ${D.sottoScorta(r) ? `<span class="stato vicina">sotto il minimo di ${quantita(r.minima)}</span>` : ""}</p>
           <div class="tasti"><button class="btn primo" data-az="movimento" data-id="${id}" data-segno="-1">Preleva</button><button class="btn" data-az="movimento" data-id="${id}" data-segno="1">Carica</button></div></section>` : ""}
         <section class="blocco"><header><h2>Scadenze</h2></header>
           ${sc.length ? `<ul class="lista">${sc.map((s) => rigaScadenza(s, { conSoggetto: false, modifica: true })).join("")}</ul>` : vuoto("Nessuna scadenza registrata.")}
           <p style="margin-top:12px"><button class="btn" data-az="nuova-scadenza" ${dati}>${icona("plus")}Aggiungi scadenza</button></p></section>
         ${suoi.length ? `<section class="blocco"><header><h2>D.P.I. assegnati</h2></header><ul class="lista">${suoi.map((d) => voceRecord("dpi", { ...d, membroId: "" })).join("")}</ul></section>` : ""}
-        ${r.movimenti?.length ? `<section class="blocco"><header><h2>Ultimi movimenti</h2></header><ul class="lista">${r.movimenti.slice(0, 10).map((m) => `<li class="voce"><span><strong>${m.quantita > 0 ? "Caricati" : "Prelevati"} ${Math.abs(m.quantita)} ${esc(r.unita)}</strong><small>${esc(m.motivo || "Senza motivo")}</small></span><small>${dataBreve(m.data)}</small></li>`).join("")}</ul></section>` : ""}
+        ${r.movimenti?.length ? `<section class="blocco"><header><h2>Ultimi movimenti</h2></header><ul class="lista">${r.movimenti.slice(0, 10).map((m) => `<li class="voce"><span><strong>${m.quantita > 0 ? "Caricati" : "Prelevati"} ${quantita(Math.abs(m.quantita))} ${esc(r.unita)}</strong><small>${esc(m.motivo || "Senza motivo")}</small></span><small>${dataBreve(m.data)}</small></li>`).join("")}</ul></section>` : ""}
       </div><div>
         <section class="blocco"><header><h2>Dati</h2></header><dl class="dati">${righe.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>
         <button class="btn quieto pericolo" data-az="elimina" ${dati}>${icona("trash")}Elimina scheda</button>
@@ -215,34 +215,59 @@ function asta(s) {
 
 function cartaFiume(s) {
   const u = ultimo(s), l = LIVELLI[livello(s)];
-  return `<a class="fiume ${l.classe}" href="#/fiumi/${s.id}">${asta(s)}<div><h3>${esc(s.nome)}</h3>
+  return `<a class="fiume ${l.classe}" href="#/idromonitor/${s.id}">${asta(s)}<div><h3>${esc(s.nome)}</h3>
     <p class="livello">${u ? `${numero(u[1])} m` : "–"}</p><p class="stato">${l.nome}</p>
-    <small>${u ? `${livello(s) < 0 ? "" : `${andamento(variazione(s.serie))}<br>`}rilevato il ${oraMs(u[0])}` : "nessun dato"}</small></div></a>`;
+    <small>${u ? `${livello(s) < 0 ? "" : `${andamento(variazione(s.serie))}<br>`}rilevato il ${oraMs(u[0])}, a ${s.km} km da Pernumia` : "nessun dato"}</small></div></a>`;
 }
 
 const FONTE = `Dati ARPAV non convalidati, con soglie del Centro Funzionale o scelte dal gruppo. Non sostituiscono i <a href="https://www.regione.veneto.it/web/protezione-civile/cfd" target="_blank" rel="noopener">bollettini del Centro Funzionale Decentrato</a>.`;
 
-function vecchi(stazioni) {
-  const n = stazioni.filter((s) => livello(s) < 0).length;
-  return n ? `<p class="errore" style="margin-bottom:24px">${n === stazioni.length ? "I livelli qui sotto sono vecchi" : `${plurale(n, "stazione ha un dato vecchio", "stazioni hanno dati vecchi")}`}: guarda l'ora di rilevazione e non usarli per decidere.</p>` : "";
+function vecchi(n, tot) {
+  return n ? `<p class="errore" style="margin-bottom:24px">${n === tot ? "I dati qui sotto sono vecchi" : `${plurale(n, "stazione ha un dato vecchio o mancante", "stazioni hanno dati vecchi o mancanti")}`}: guarda sempre l'ora di rilevazione prima di decidere.</p>` : "";
 }
 
-export async function fiumi() {
-  const { stazioni } = await leggiFiumi();
+const mm = (v) => `${numero(v, 1)} mm`;
+
+function rigaPioggia(piogge) {
+  const buone = piogge.filter((p) => intensita(p) >= 0);
+  if (!buone.length) return `<p class="tenue">Pioggia: nessun dato recente.</p>`;
+  const max = (ore) => buone.reduce((a, b) => (caduta(b, ore) > caduta(a, ore) ? b : a));
+  const giorno = max(24), ora = max(1);
+  const testo = caduta(giorno, 24) === 0 ? "Nessuna pioggia nelle ultime 24 ore"
+    : `${mm(caduta(giorno, 24))} in 24 ore a ${esc(giorno.nome)}${caduta(ora, 1) > 0 ? `<br>${mm(caduta(ora, 1))} nell'ultima ora a ${esc(ora.nome)}` : ""}`;
+  return `<ul class="lista"><li><a class="voce" href="#/idromonitor/pioggia"><span><strong>Pioggia più intensa vicino a Pernumia</strong><small>${testo}</small></span>${icona("caret-right")}</a></li></ul>`;
+}
+
+function cartaPioggia(p) {
+  if (!p.fine) return `<article class="fiume pioggia ln"><div><h3>${esc(p.nome)}</h3><p class="livello">–</p><p class="stato">Nessun dato ricevuto</p><small>a ${p.km} km</small></div></article>`;
+  const l = PIOGGE[intensita(p)], ore = p.ore.slice(-24), cima = Math.max(2, ...ore);
+  return `<article class="fiume pioggia ${l.classe}"><div><h3>${esc(p.nome)}</h3>
+    <p class="livello">${mm(caduta(p, 1))} <span class="tenue">in un'ora</span></p><p class="stato">${l.nome}</p>
+    <div class="barre" role="img" aria-label="Pioggia ora per ora nelle ultime 24 ore, massimo ${mm(Math.max(...ore))} in un'ora">${ore.map((v) => `<i style="height:${v ? Math.max(6, (v / cima) * 100).toFixed(0) : 0}%"></i>`).join("")}</div>
+    <small class="estremi"><span>24 ore prima</span><span>ultima ora</span></small>
+    <dl class="cumulate">${[3, 6, 24, 48].map((h) => `<div><dt>${h} ore</dt><dd>${numero(caduta(p, h), 1)}</dd></div>`).join("")}</dl>
+    <small>millimetri, rilevati il ${oraMs(p.fine)}, a ${p.km} km da Pernumia</small></div></article>`;
+}
+
+export async function idromonitor(pioggia) {
+  const { stazioni, piogge } = await leggiIdro();
+  const scelta = (via, nome, n, attiva) => `<a href="#/idromonitor${via}"${attiva ? ' aria-current="page"' : ""}>${nome} <span>${n}</span></a>`;
   return {
-    titolo: "Fiumi",
-    html: `${capo("Fiumi", "Le tacche colorate sull'asta sono le tre soglie: ordinaria, moderata, elevata.", `<button class="btn" data-az="aggiorna-fiumi">${icona("arrows-clockwise")}Aggiorna</button><button class="btn" data-az="report" data-quale="fiumi">${PDF}Report PDF</button>`)}
-      ${vecchi(stazioni)}<div class="fiumi">${stazioni.map(cartaFiume).join("")}</div><p class="tenue" style="margin-top:24px">${FONTE}</p>`
+    titolo: pioggia ? "IdroMonitor, pioggia" : "IdroMonitor",
+    html: `${capo("IdroMonitor", pioggia ? "Pluviometri più vicini a Pernumia." : "Le tacche colorate sull'asta sono le tre soglie: ordinaria, moderata, elevata.", `<button class="btn" data-az="aggiorna-idro">${icona("arrows-clockwise")}Aggiorna</button><button class="btn" data-az="report" data-quale="idro">${PDF}Report PDF</button>`)}
+      <nav class="segmenti filtri-idro" aria-label="Fiumi o pioggia">${scelta("", "Fiumi", stazioni.length, !pioggia)}${scelta("/pioggia", "Pioggia", piogge.length, pioggia)}</nav>
+      ${pioggia ? vecchi(piogge.filter((p) => intensita(p) < 0).length, piogge.length) : vecchi(stazioni.filter((s) => livello(s) < 0).length, stazioni.length)}
+      <div class="fiumi">${pioggia ? piogge.map(cartaPioggia).join("") : stazioni.map(cartaFiume).join("")}</div><p class="tenue" style="margin-top:24px">${FONTE}</p>`
   };
 }
 
 export async function fiume(id) {
-  const s = (await leggiFiumi()).stazioni.find((x) => x.id === id);
+  const s = (await leggiIdro()).stazioni.find((x) => x.id === id);
   if (!s) return nonTrovata();
   const u = ultimo(s), l = LIVELLI[livello(s)];
   return {
     titolo: s.nome,
-    html: `${indietro("#/fiumi", "Fiumi")}${capo(s.nome, u ? `Rilevato il ${oraMs(u[0])}` : "")}${vecchi([s])}
+    html: `${indietro("#/idromonitor", "IdroMonitor")}${capo(s.nome, u ? `Rilevato il ${oraMs(u[0])}` : "")}${vecchi(livello(s) < 0 ? 1 : 0, 1)}
       <div class="due"><section class="blocco"><header><h2>Ultimi 3 giorni disponibili</h2></header><figure class="grafico"><p class="lettura" id="lettura"></p><div id="tela"></div></figure></section>
       <section class="blocco"><header><h2>Adesso</h2></header><dl class="dati ${l.classe}">
         ${[["Livello", u ? `${numero(u[1])} m` : "–"], ["Stato", `<span class="stato">${l.nome}</span>`], ["Andamento", livello(s) < 0 ? "non disponibile: dato vecchio" : andamento(variazione(s.serie))],
@@ -296,7 +321,7 @@ function grafico(tela, lettura, s) {
 export function documenti() {
   const lista = D.protocolli(), b = D.bozza();
   const anno = Number(oggiIso().slice(0, 4));
-  const report = [["scadenze", "Scadenzario", "Tutte le scadenze, divise per tipo"], ["inventario", "Inventario", "Mezzi, D.P.I., attrezzature e materiali"], ["fiumi", "Livelli dei fiumi", "Ultimi dati, andamento e soglie"]];
+  const report = [["scadenze", "Scadenzario", "Tutte le scadenze, divise per tipo"], ["inventario", "Inventario", "Mezzi, D.P.I., attrezzature e materiali"], ["idro", "IdroMonitor", "Livelli dei fiumi, soglie e pioggia"]];
   return {
     titolo: "Documenti",
     html: `${capo("Documenti", `Il prossimo numero di protocollo è ${D.sigla({ numero: D.prossimoNumero(anno), anno })}.`, `<a class="btn primo" href="#/documenti/nuovo">${icona("plus")}${b ? "Riprendi la bozza" : "Nuovo protocollo"}</a>`)}

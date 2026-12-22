@@ -4,7 +4,7 @@
 
 import { TIPI } from "./config.js";
 import { datiDemo } from "./demo.js";
-import { giorniA, nuovoId, oggiIso, semplice } from "./util.js";
+import { giorniA, nuovoId, oggiIso, quantita as scritta, semplice } from "./util.js";
 
 const CHIAVE = "gestionale-pernumia";
 const VERSIONE = 1;
@@ -108,7 +108,7 @@ export const sottoScorta = (r) => r.minima > 0 && r.giacenza < r.minima;
 export function movimento(id, quantita, motivo) {
   const r = trova("materiali", id);
   const nuova = Math.round((r.giacenza + quantita) * 100) / 100;
-  if (nuova < 0) throw new Error(`In magazzino ci sono solo ${r.giacenza} ${r.unita}.`);
+  if (nuova < 0) throw new Error(`In magazzino ci sono solo ${scritta(r.giacenza)} ${r.unita}.`);
   r.giacenza = nuova;
   r.movimenti = [{ data: oggiIso(), quantita, motivo }, ...(r.movimenti || [])].slice(0, 50);
   salva();

@@ -9,7 +9,7 @@ Sito statico: solo HTML, CSS e JavaScript, senza Node e senza server. Lo pubblic
 - **Home**: cosa è scaduto, cosa scade, fiumi, scorte da riordinare
 - **Scadenze**: elenco unico di membri, mezzi, D.P.I., attrezzature e materiali, con rinnovo
 - **Dotazioni**: schede, ricerca, carico e scarico dei materiali
-- **Fiumi**: livelli ARPAV, soglie e grafico
+- **IdroMonitor**: livelli dei fiumi con soglie e grafico, pioggia ora per ora (dati ARPAV)
 - **Documenti**: report PDF e protocollo numerato, tutti con la stessa intestazione
 
 ## Limiti della prova
@@ -21,9 +21,9 @@ Sito statico: solo HTML, CSS e JavaScript, senza Node e senza server. Lo pubblic
 
 ## Pubblicazione
 
-`.github/workflows/pubblica.yml` pubblica a ogni modifica su `main` e ogni mezz'ora, dopo aver scaricato i livelli da ARPAV. Si attiva da **Settings > Pages > Source: GitHub Actions**. GitHub sospende gli aggiornamenti a orario se il repository resta fermo per 60 giorni: si riattivano dalla scheda **Actions**.
+`.github/workflows/pubblica.yml` pubblica a ogni modifica su `main` e ogni mezz'ora, dopo aver scaricato fiumi e pioggia da ARPAV. Si attiva da **Settings > Pages > Source: GitHub Actions**. GitHub sospende gli aggiornamenti a orario se il repository resta fermo per 60 giorni: si riattivano dalla scheda **Actions**.
 
-Se ARPAV non risponde resta l'ultimo dato, segnato come vecchio. Quello incluso nel repository è del 20 ottobre 2026.
+A volte ARPAV non risponde ai computer di GitHub e GitHub può ritardare gli orari: in quei casi resta l'ultimo dato pubblicato, che dopo 3 ore compare come vecchio. Quello incluso nel repository è del 20 ottobre 2026.
 
 ## Dove mettere le mani
 

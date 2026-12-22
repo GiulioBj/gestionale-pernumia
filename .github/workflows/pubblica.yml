@@ -24,8 +24,8 @@ jobs:
       url: ${{ steps.pagina.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - name: Aggiorna i livelli dei fiumi
-        run: python3 -u scripts/aggiorna_fiumi.py
+      - name: Aggiorna fiumi e pioggia da ARPAV
+        run: python3 -u scripts/aggiorna_idro.py
         timeout-minutes: 4
         continue-on-error: true
       - name: Raccogli i file del sito

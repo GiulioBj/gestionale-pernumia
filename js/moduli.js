@@ -2,7 +2,7 @@
 
 import * as D from "./dati.js";
 import { TIPI } from "./config.js";
-import { dataBreve, esc, oggiIso, piuMesi } from "./util.js";
+import { dataBreve, esc, oggiIso, piuMesi, quantita } from "./util.js";
 
 const unici = (v) => [...new Set(v.filter(Boolean))].sort((a, b) => a.localeCompare(b, "it"));
 const tutteLeDotazioni = () => ["mezzi", "dpi", "attrezzature", "materiali"].flatMap((t) => D.elenco(t));
@@ -101,10 +101,10 @@ export function moduloMovimento(id, segno) {
   const r = D.trova("materiali", id);
   return {
     titolo: `${segno > 0 ? "Carica" : "Preleva"}: ${r.nome}`, conferma: segno > 0 ? "Carica" : "Preleva",
-    corpo: `<p class="intero">Ora in magazzino: <strong>${r.giacenza} ${esc(r.unita)}</strong>.</p>` +
+    corpo: `<p class="intero">Ora in magazzino: <strong>${quantita(r.giacenza)} ${esc(r.unita)}</strong>.</p>` +
       campo({ k: "quantita", l: `Quantità (${r.unita})`, tipo: "number", min: 0.01, obbl: true }) +
       campo({ k: "motivo", l: "Motivo" }),
-    salva: (v) => { D.movimento(id, segno * v.quantita, v.motivo); return { testo: `${r.nome}: ora ${r.giacenza} ${r.unita}.` }; }
+    salva: (v) => { D.movimento(id, segno * v.quantita, v.motivo); return { testo: `${r.nome}: ora ${quantita(r.giacenza)} ${r.unita}.` }; }
   };
 }
 

@@ -4,14 +4,14 @@ import * as D from "./dati.js";
 import { DOTAZIONI, TIPI } from "./config.js";
 import * as P from "./pagine.js";
 import * as M from "./moduli.js";
-import { esc, icona, oggiIso, scaricaFile } from "./util.js";
+import { esc, icona, oggiIso, oraMs, scaricaFile } from "./util.js";
 
 const pagina = document.getElementById("pagina");
 const finestra = document.getElementById("finestra");
 
 const MENU = [
   ["", "Home", "house"], ["scadenze", "Scadenze", "calendar-check"], ["dotazioni", "Dotazioni", "package"],
-  ["fiumi", "Fiumi", "drop"], ["documenti", "Documenti", "file-text"], ["membri", "Membri", "users", true]
+  ["idromonitor", "IdroMonitor", "drop"], ["documenti", "Documenti", "file-text"], ["membri", "Membri", "users", true]
 ];
 
 // ---------- indirizzi ----------
@@ -29,7 +29,7 @@ function scegli({ parti: [a, b, c], filtri }) {
     if (b && !DOTAZIONI.includes(b)) return P.nonTrovata();
     return c ? P.scheda(b, c) : P.archivio(b || "tutte", filtri);
   }
-  if (a === "fiumi") return b ? P.fiume(b) : P.fiumi();
+  if (a === "idromonitor" || a === "fiumi") return b && b !== "pioggia" ? P.fiume(b) : P.idromonitor(b === "pioggia");
   if (a === "documenti") return b === "nuovo" ? P.nuovoProtocollo(filtri) : b ? P.protocollo(b) : P.documenti();
   if (a === "impostazioni") return P.impostazioni();
   return P.nonTrovata();
@@ -47,7 +47,7 @@ async function mostra({ fermo = false } = {}) {
     v = { titolo: "Qualcosa non va", html: `<h1 tabindex="-1">Qualcosa non va</h1><p class="errore">${esc(e.message)}</p><p><button class="btn" data-az="ricarica">Riprova</button></p>` };
   }
   if (mio !== giro) return; // nel frattempo si è cambiata pagina
-  menu(dove.parti[0] || "");
+  menu((dove.parti[0] || "").replace("fiumi", "idromonitor"));
   document.title = `${v.titolo} - Protezione Civile Pernumia`;
   pagina.innerHTML = v.html;
   v.dopo?.(pagina);
@@ -131,7 +131,7 @@ async function scaricaPdf(tasto, fai) {
 const REPORT = {
   scadenze: (p) => p.pdfScadenze(),
   inventario: (p) => p.pdfInventario(),
-  fiumi: async (p) => p.pdfFiumi((await (await import("./idro.js")).leggiFiumi()).stazioni)
+  idro: async (p) => p.pdfIdro(await (await import("./idro.js")).leggiIdro())
 };
 
 // ---------- comandi ----------
@@ -140,10 +140,16 @@ const AZIONI = {
   chiudi: () => finestra.close(),
   ricarica: () => mostra(),
   salta: () => pagina.focus(),
-  "aggiorna-fiumi": async () => {
-    await (await import("./idro.js")).leggiFiumi(true);
-    await mostra({ fermo: true });
-    avvisa("Livelli ricontrollati.");
+  "aggiorna-idro": async (_, tasto) => {
+    tasto.disabled = true;
+    try {
+      const { ultimo, leggiIdro } = await import("./idro.js");
+      const { stazioni } = await leggiIdro(true);
+      await mostra({ fermo: true });
+      avvisa(`Ultima misura disponibile: ${oraMs(Math.max(...stazioni.map((s) => ultimo(s)?.[0] || 0)))}`);
+    } finally {
+      tasto.disabled = false;
+    }
   },
 
   nuovo: ({ tipo }) => apri(M.moduloRecord(tipo)),

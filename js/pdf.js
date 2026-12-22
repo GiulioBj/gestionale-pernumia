@@ -3,8 +3,8 @@
 
 import { ENTE, TIPI } from "./config.js";
 import * as D from "./dati.js";
-import { LIVELLI, livello, variazione, ultimo } from "./idro.js";
-import { dataBreve, dataLunga, numero, oggiIso, oraMs, quando, semplice } from "./util.js";
+import { caduta, intensita, LIVELLI, livello, PIOGGE, variazione, ultimo } from "./idro.js";
+import { dataBreve, dataLunga, numero, oggiIso, oraMs, quando, quantita, semplice } from "./util.js";
 
 const L = 210, H = 297, M = 20, ALTO = 40, BASSO = 32;
 const VERDE = [48, 100, 18], TESTO = [28, 36, 24], TENUE = [85, 96, 78], LINEA = [205, 212, 200];
@@ -142,7 +142,7 @@ export async function pdfInventario() {
     if (!lista.length) continue;
     y = sezione(doc, y + 2, `${TIPI[t].plurale} (${lista.length})`);
     y = tabella(doc, y, ["Nome", "Dettagli", t === "materiali" ? "Quantità" : "Matricola o targa", "Dove si trova"], lista.map((r) => [
-      r.nome, r.categoria || "", t === "materiali" ? `${r.giacenza} ${r.unita}${D.sottoScorta(r) ? ` (minimo ${r.minima})` : ""}` : r.targa || r.matricola || "",
+      r.nome, r.categoria || "", t === "materiali" ? `${quantita(r.giacenza)} ${r.unita}${D.sottoScorta(r) ? ` (minimo ${quantita(r.minima)})` : ""}` : r.targa || r.matricola || "",
       (r.membroId && D.nomeMembro(r.membroId)) || r.luogo || ""
     ]), { columnStyles: { 0: { cellWidth: 52 }, 1: { cellWidth: 42 }, 2: { cellWidth: 38 } } });
   }
@@ -167,16 +167,20 @@ export async function pdfScheda(tipo, id) {
   return finito(doc, etichetta, codice("SCH", nome));
 }
 
-export async function pdfFiumi(stazioni) {
-  const doc = await nuovo("Livelli dei fiumi");
-  const y = titolo(doc, "Livelli dei fiumi", `Creato il ${oraMs(Date.now())}. Dati: ARPAV, da convalidare`);
-  tabella(doc, y, ["Stazione", "Livello", "Rilevato", "In un'ora", "Soglie ord. / mod. / elev.", "Stato"], stazioni.map((s) => {
+export async function pdfIdro({ stazioni, piogge }) {
+  const doc = await nuovo("Report IdroMonitor");
+  let y = titolo(doc, "Report IdroMonitor", `Creato il ${oraMs(Date.now())}. Dati: ARPAV, da convalidare`);
+  y = sezione(doc, y + 2, "Livelli dei fiumi");
+  y = tabella(doc, y, ["Stazione", "Livello", "Rilevato", "In un'ora", "Soglie ord. / mod. / elev.", "Stato"], stazioni.map((s) => {
     const u = ultimo(s), v = livello(s) < 0 ? null : variazione(s.serie);
     return [s.nome, u ? `${numero(u[1])} m` : "–", u ? oraMs(u[0]) : "–", v === null ? "–" : `${v > 0 ? "+" : ""}${numero(v)} m`,
       ["ordinaria", "moderata", "elevata"].map((k) => numero(s.soglie[k], 1)).join(" / "), LIVELLI[livello(s)].nome];
   }), { columnStyles: { 0: { cellWidth: 46 } } });
+  y = sezione(doc, y + 2, "Pioggia in millimetri");
+  tabella(doc, y, ["Pluviometro", "Rilevato", "1 ora", "3 ore", "6 ore", "24 ore", "48 ore", "Intensità"], piogge.map((p) =>
+    [p.nome, p.fine ? oraMs(p.fine) : "–", ...[1, 3, 6, 24, 48].map((h) => (p.fine ? numero(caduta(p, h), 1) : "–")), PIOGGE[intensita(p)].nome]), { columnStyles: { 0: { cellWidth: 46 } } });
   stile(doc, 9, TENUE).text(doc.splitTextToSize("Il report non sostituisce i bollettini del Centro Funzionale Decentrato della Regione del Veneto. Un dato con più di 3 ore è segnato come «Dato vecchio».", L - 2 * M), M, doc.lastAutoTable.finalY + 8);
-  return finito(doc, "Livelli dei fiumi", codice("LIV", ""));
+  return finito(doc, "Report IdroMonitor", codice("IDRO", ""));
 }
 
 export async function pdfProtocollo(p) {

@@ -85,3 +85,14 @@ test("fiumi: due sensori nella stessa stazione non si mescolano", () => {
   assert.deepEqual(I.serieDaApi({ data }).map((p) => p[1]), [-2.1, -2.13]);
   assert.deepEqual(I.serieDaApi({ data: [r("A", "10:00", "1"), r("A", "10:00", "9")] }), []);
 });
+
+test("pioggia: somme per ora, ultima misura compresa e classi", () => {
+  const data = [["09:55", "9"], ["10:00", "1"], ["10:05", "0,4"], ["10:55", "2"], ["11:00", "0.6"]]
+    .map(([o, valore]) => ({ tipo: "PREC", dataora: `2026-12-22T${o}:00`, valore }));
+  const p = I.pioggiaDaApi({ data });
+  assert.equal(I.caduta(p, 1), 3);
+  assert.equal(I.caduta(p, 3), 13);
+  assert.equal(I.intensita(p, p.fine), 1);
+  assert.equal(I.intensita(p, p.fine + 4 * 3600e3), -1);
+  assert.equal(I.pioggiaDaApi({ data: [] }), null);
+});
