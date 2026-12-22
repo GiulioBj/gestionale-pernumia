@@ -78,3 +78,10 @@ test("fiumi: soglie, dato vecchio e orari italiani", () => {
   assert.equal(I.msItalia("2026-07-01T14:00:00"), Date.UTC(2026, 6, 1, 12));
   assert.equal(I.variazione([[0, 1], [3600e3, 1.5]]), 0.5);
 });
+
+test("fiumi: due sensori nella stessa stazione non si mescolano", () => {
+  const r = (sensore, ora, valore) => ({ tipo: "LIDRO", codice: 1, nome_sensore: sensore, dataora: `2026-12-22T${ora}:00`, valore });
+  const data = [r("B", "10:00", "-15.47"), r("A", "09:50", "-2.10"), r("A", "10:00", "-2,13"), { tipo: "PORT", dataora: "2026-12-22T10:00:00", valore: "278" }];
+  assert.deepEqual(I.serieDaApi({ data }).map((p) => p[1]), [-2.1, -2.13]);
+  assert.deepEqual(I.serieDaApi({ data: [r("A", "10:00", "1"), r("A", "10:00", "9")] }), []);
+});

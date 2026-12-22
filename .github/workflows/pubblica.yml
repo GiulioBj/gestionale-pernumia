@@ -25,7 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Aggiorna i livelli dei fiumi
-        run: python3 scripts/aggiorna_fiumi.py
+        run: python3 -u scripts/aggiorna_fiumi.py
+        timeout-minutes: 4
+        continue-on-error: true
       - name: Raccogli i file del sito
         run: |
           mkdir _sito

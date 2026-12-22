@@ -43,12 +43,19 @@ export function msItalia(testo) {
   return finto - scarto(finto - scarto(finto));
 }
 
+// Alcune stazioni hanno due idrometri con zeri diversi: si tiene quello con più misure,
+// perché mescolarli darebbe salti di metri che non esistono.
 export function serieDaApi(json) {
-  return (Array.isArray(json?.data) ? json.data : [])
-    .filter((x) => x?.tipo === "LIDRO" && x.valore !== null && x.valore !== "")
-    .map((x) => [msItalia(String(x.dataora)), Number(String(x.valore).replace(",", "."))])
-    .filter((p) => p.every(Number.isFinite))
-    .sort((a, b) => a[0] - b[0]);
+  const sensori = new Map();
+  for (const x of Array.isArray(json?.data) ? json.data : []) {
+    if (x?.tipo !== "LIDRO" || x.valore === null || x.valore === "") continue;
+    const p = [msItalia(String(x.dataora)), Number(String(x.valore).replace(",", "."))];
+    if (!p.every(Number.isFinite)) continue;
+    const chiave = `${x.codice}|${x.nome_sensore}`;
+    sensori.set(chiave, [...(sensori.get(chiave) || []), p]);
+  }
+  const serie = [...sensori.values()].reduce((a, b) => (b.length > a.length ? b : a), []).sort((a, b) => a[0] - b[0]);
+  return new Set(serie.map((p) => p[0])).size === serie.length ? serie : [];
 }
 
 async function diretta(s) {
