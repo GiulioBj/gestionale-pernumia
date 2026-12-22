@@ -2,7 +2,7 @@
 // Le pagine passano solo da qui, così un domani si può sostituire con un server
 // ad accesso personale senza riscrivere le schermate.
 
-import { TIPI } from "./config.js";
+import { IDRO_INIZIALE, TIPI } from "./config.js";
 import { datiDemo } from "./demo.js";
 import { giorniA, nuovoId, oggiIso, quantita as scritta, semplice } from "./util.js";
 
@@ -68,6 +68,23 @@ export function elimina(tipo, id) {
 export function scriviImpostazioni(dati) {
   Object.assign(stato.impostazioni, dati);
   salva();
+}
+
+// ---------- scelte di IdroMonitor ----------
+// ritardi: ore di percorrenza scritte a mano; stime: quelle calcolate in una piena passata.
+
+export const idro = () => ({ ...IDRO_INIZIALE, ritardi: {}, stime: {}, ...stato.impostazioni.idro });
+
+export function scriviIdro(dati) {
+  stato.impostazioni.idro = { ...idro(), ...dati };
+  salva();
+}
+
+// tipo: "fiumi" o "piogge"
+export function segui(tipo, ids, si) {
+  const scelti = new Set(idro()[tipo]);
+  ids.forEach((id) => (si ? scelti.add(id) : scelti.delete(id)));
+  scriviIdro({ [tipo]: [...scelti] });
 }
 
 // ---------- scadenze ----------

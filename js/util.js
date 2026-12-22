@@ -54,7 +54,7 @@ export const semplice = (t) =>
   String(t ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 export const numero = (v, d = 2) =>
-  v === null || v === undefined ? "–" : v.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d });
+  v === null || v === undefined ? "–" : v.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d, signDisplay: "negative" });
 
 export const oraMs = (t) =>
   new Date(t).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });

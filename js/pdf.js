@@ -1,9 +1,11 @@
 // Tutti i documenti PDF. Intestazione, piè di pagina e numeri di pagina sono in un posto solo:
 // per cambiare la carta intestata basta modificare `carta()` e i dati in config.js.
 
-import { ENTE, TIPI } from "./config.js";
+import { COLORI, giorni, RISCHI } from "./allerte.js";
+import { ENTE, TIPI, ZONA } from "./config.js";
 import * as D from "./dati.js";
-import { caduta, intensita, LIVELLI, livello, PIOGGE, variazione, ultimo } from "./idro.js";
+import { caduta, èPiena, intensita, livello, ondeInCorso, PIOGGE, statoFiume, ultimo, variazione } from "./idro.js";
+import { testoOnda } from "./pagine-idro.js";
 import { dataBreve, dataLunga, numero, oggiIso, oraMs, quando, quantita, semplice } from "./util.js";
 
 const L = 210, H = 297, M = 20, ALTO = 40, BASSO = 32;
@@ -167,14 +169,21 @@ export async function pdfScheda(tipo, id) {
   return finito(doc, etichetta, codice("SCH", nome));
 }
 
-export async function pdfIdro({ stazioni, piogge }) {
+export async function pdfIdro(idro, allerte) {
+  const { stazioni, piogge } = idro;
   const doc = await nuovo("Report IdroMonitor");
   let y = titolo(doc, "Report IdroMonitor", `Creato il ${oraMs(Date.now())}. Dati: ARPAV, da convalidare`);
+  y = sezione(doc, y + 2, `Allerte per la zona ${ZONA}`);
+  y = tabella(doc, y, ["Giorno", ...Object.values(RISCHI)], giorni(allerte).map(({ nome, data, giorno }) =>
+    [`${nome}, ${dataLunga(data)}`, ...Object.keys(RISCHI).map((k) => COLORI[giorno?.rischi[k]]?.nome || "Non disponibile")]));
+  const onde = ondeInCorso(idro).filter((e) => èPiena(e.onda, e.s));
+  y = sezione(doc, y + 2, "Piene in arrivo (stima indicativa)");
+  y = tabella(doc, y, ["Stazione", "Previsione"], onde.length ? onde.map(({ s, onda }) => [s.nome, testoOnda(onda, s)]) : [stazioni.some((s) => livello(s) < 0) ? ["Non calcolabile", "Alcune stazioni hanno misure vecchie o mancanti"] : ["Nessuna", "Con le misure disponibili non si prevede di superare le soglie"]], { columnStyles: { 0: { cellWidth: 46 } } });
   y = sezione(doc, y + 2, "Livelli dei fiumi");
   y = tabella(doc, y, ["Stazione", "Livello", "Rilevato", "In un'ora", "Soglie ord. / mod. / elev.", "Stato"], stazioni.map((s) => {
     const u = ultimo(s), v = livello(s) < 0 ? null : variazione(s.serie);
     return [s.nome, u ? `${numero(u[1])} m` : "–", u ? oraMs(u[0]) : "–", v === null ? "–" : `${v > 0 ? "+" : ""}${numero(v)} m`,
-      ["ordinaria", "moderata", "elevata"].map((k) => numero(s.soglie[k], 1)).join(" / "), LIVELLI[livello(s)].nome];
+      ["ordinaria", "moderata", "elevata"].map((k) => numero(s.soglie[k], 1)).join(" / "), statoFiume(s).nome];
   }), { columnStyles: { 0: { cellWidth: 46 } } });
   y = sezione(doc, y + 2, "Pioggia in millimetri");
   tabella(doc, y, ["Pluviometro", "Rilevato", "1 ora", "3 ore", "6 ore", "24 ore", "48 ore", "Intensità"], piogge.map((p) =>

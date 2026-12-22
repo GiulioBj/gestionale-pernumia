@@ -8,6 +8,8 @@ globalThis.localStorage = { getItem: (k) => memoria.get(k) ?? null, setItem: (k,
 const U = await import("../js/util.js");
 const D = await import("../js/dati.js");
 const I = await import("../js/idro.js");
+const A = await import("../js/allerte.js");
+const { calcolaPiene } = await import("../js/piena.js");
 
 const nuova = () => { memoria.clear(); D.carica(); };
 const lettera = (numero, anno) => ({ numero, anno, data: `${anno}-05-01`, oggetto: "x", destinatari: "y", testo: "z", firmatario: "a", ruoloFirma: "b" });
@@ -95,4 +97,49 @@ test("pioggia: somme per ora, ultima misura compresa e classi", () => {
   assert.equal(I.intensita(p, p.fine), 1);
   assert.equal(I.intensita(p, p.fine + 4 * 3600e3), -1);
   assert.equal(I.pioggiaDaApi({ data: [] }), null);
+});
+
+test("fiumi: senza soglie non si dice mai nella norma", () => {
+  const serie = [[Date.now(), 1]];
+  assert.equal(I.statoFiume({ serie, soglie: { ordinaria: null, moderata: null, elevata: null } }).nome, "Senza soglie");
+  assert.equal(I.statoFiume({ serie, soglie: { ordinaria: 2, moderata: null, elevata: null } }).nome, "Nella norma");
+});
+
+test("piena: l'onda a monte arriva a valle dopo le ore calcolate", () => {
+  const ORA = 3600e3, adesso = 1.8e12, cima = adesso - 2 * ORA;
+  const serie = (ritardo) => Array.from({ length: 433 }, (_, i) => adesso - (432 - i) * ORA / 6)
+    .map((t) => [t, 1 + Math.exp(-(((t - cima - ritardo) / (5 * ORA)) ** 2))]);
+  const s = (id, ordine, ritardo) => ({ id, nome: id, fiume: "F", ordine, lat: 45, lon: 11 + ordine / 10, soglie: { ordinaria: 1.5, moderata: 3, elevata: 4 }, serie: serie(ritardo) });
+  const e = calcolaPiene([s("valle", 2, 5 * ORA), s("monte", 1, 0)], adesso).valle;
+  assert.equal(e.monte.id, "monte");
+  assert.equal(e.ritardo.fonte, "calcolato");
+  assert.equal(e.ritardo.ore, 5);
+  assert.equal(e.onda.stato, "in_arrivo");
+  assert.ok(Math.abs(e.onda.tra_ore - 3) < 0.3);
+  assert.ok(Math.abs(e.onda.livello_previsto - 2) < 0.1);
+  assert.equal(e.onda.allerta_prevista, 1);
+  const vecchia = calcolaPiene([{ ...s("valle", 2, 5 * ORA), vecchia: true }, s("monte", 1, 0)], adesso).valle;
+  assert.equal(vecchia.onda, null);
+});
+
+test("stazioni seguite: scelta salvata, e chi ha già dati parte da quelle iniziali", () => {
+  nuova();
+  assert.equal(D.idro().fiumi.length, 8);
+  D.segui("fiumi", ["1", "2"], true);
+  D.segui("fiumi", ["1"], false);
+  D.carica();
+  assert.ok(D.idro().fiumi.includes("2") && !D.idro().fiumi.includes("1"));
+  assert.equal(D.idro().piogge.length, 8);
+});
+
+test("allerte: un dato mancante non diventa mai verde", () => {
+  const r = (idraulico, idrogeologico, temporali) => ({ data: "2026-12-22", rischi: { idraulico, idrogeologico, temporali } });
+  assert.equal(A.massimo(r(0, 0, 0)), 0);
+  assert.equal(A.massimo(r(0, 2, 1)), 2);
+  assert.equal(A.massimo(r(0, null, 0)), null);
+  assert.equal(A.massimo(r(null, 1, 0)), 1);
+  assert.equal(A.massimo(null), null);
+  const [oggi, domani] = A.giorni({ giorni: [{ ...r(0, 0, 0), data: "2026-12-21" }, r(1, 0, 0)] }, "2026-12-22");
+  assert.equal(oggi.max, 1);
+  assert.equal(domani.max, null);
 });

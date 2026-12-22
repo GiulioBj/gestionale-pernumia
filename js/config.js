@@ -76,3 +76,12 @@ export const TIPI = {
 };
 
 export const DOTAZIONI = ["mezzi", "dpi", "attrezzature", "materiali"];
+
+// Zona di allerta del Comune secondo la Regione del Veneto (DGR 300/2026).
+export const ZONA = "E1";
+
+// Stazioni ARPAV seguite finché non se ne scelgono altre in IdroMonitor > Scegli stazioni.
+export const IDRO_INIZIALE = {
+  fiumi: ["300001723", "300001726", "300001788", "300004280", "300002100", "300006980", "300001727", "300001782"],
+  piogge: ["300001540", "300000006", "300000095", "300005820", "300003280", "300000202", "300000127", "300000115"]
+};

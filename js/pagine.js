@@ -2,22 +2,14 @@
 
 import * as D from "./dati.js";
 import { DOTAZIONI, ENTE, TIPI } from "./config.js";
-import { caduta, intensita, LIVELLI, leggiIdro, livello, PIOGGE, ultimo, variazione } from "./idro.js";
+import { leggiAllerte } from "./allerte.js";
+import { leggiIdro } from "./idro.js";
 import { campo } from "./moduli.js";
-import { dataBreve, dataLunga, esc, icona, iniziali, numero, oggiIso, oraMs, piuGiorni, plurale, quando, quantita } from "./util.js";
+import { avvisi, cartaFiume, rigaPioggia } from "./pagine-idro.js";
+import { capo, indietro, nonTrovata, PDF, vuoto } from "./parti.js";
+import { dataBreve, dataLunga, esc, icona, iniziali, oggiIso, piuGiorni, plurale, quando, quantita } from "./util.js";
 
 const via = (tipo, id) => (tipo === "membri" ? `#/membri/${id}` : `#/dotazioni/${tipo}/${id}`);
-const h1 = (t) => `<h1 tabindex="-1">${esc(t)}</h1>`;
-const capo = (t, sotto = "", tasti = "") => `<div class="capo"><div>${h1(t)}${sotto ? `<p>${sotto}</p>` : ""}</div>${tasti ? `<div class="tasti">${tasti}</div>` : ""}</div>`;
-const indietro = (href, testo) => `<a class="indietro" href="${href}">${icona("caret-left")}${esc(testo)}</a>`;
-const vuoto = (testo, tasto = "") => `<div class="vuoto"><p>${testo}</p>${tasto}</div>`;
-const PDF = icona("file-pdf");
-
-export const nonTrovata = () => ({
-  titolo: "Pagina non trovata",
-  html: `${capo("Pagina non trovata", "Forse la scheda è stata eliminata.")}<a class="btn" href="#/">Vai alla Home</a>`
-});
-
 // ---------- scadenze ----------
 
 const MESE = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
@@ -99,7 +91,7 @@ export function home() {
           ${urgenti.length ? `<ul class="lista">${urgenti.slice(0, 6).map((s) => rigaScadenza(s)).join("")}</ul>` : vuoto("Niente in scadenza nei prossimi giorni.")}
         </section>
         <div>
-          <section class="blocco"><header><h2>IdroMonitor</h2><a href="#/idromonitor">Fiumi e pioggia</a></header><div class="fiumi" id="fiumi-home"><p class="tenue">Leggo i livelli…</p></div></section>
+          <section class="blocco"><header><h2>IdroMonitor</h2><a href="#/idromonitor">Fiumi, pioggia e allerte</a></header><div class="fiumi" id="fiumi-home"><p class="tenue">Leggo i livelli…</p></div></section>
           <section class="blocco"><header><h2>Da riordinare</h2><a href="#/dotazioni/materiali">Magazzino</a></header>
             ${scorte.length ? `<ul class="lista">${scorte.map((r) => `<li><a class="voce" href="${via("materiali", r.id)}"><span><strong>${esc(r.nome)}</strong><small>${quantita(r.giacenza)} ${esc(r.unita)}, minimo ${quantita(r.minima)}</small></span>${icona("caret-right")}</a></li>`).join("")}</ul>` : vuoto("Le scorte sono sopra il minimo.")}
           </section>
@@ -109,7 +101,8 @@ export function home() {
     dopo: async (el) => {
       const area = el.querySelector("#fiumi-home");
       try {
-        area.innerHTML = await leggiIdro().then(({ stazioni, piogge }) => stazioni.slice(0, 2).map(cartaFiume).join("") + rigaPioggia(piogge));
+        const [idro, allerte] = await Promise.all([leggiIdro(), leggiAllerte()]);
+        area.innerHTML = avvisi(idro, allerte) + idro.stazioni.slice(0, 2).map((s) => cartaFiume(s, idro.piene[s.id])).join("") + rigaPioggia(idro.piogge);
       } catch (e) {
         area.innerHTML = vuoto(esc(e.message));
       }
@@ -191,131 +184,6 @@ export function scheda(tipo, id) {
   };
 }
 
-// ---------- fiumi ----------
-
-const andamento = (v) => v === null ? "andamento non disponibile" : Math.abs(v) < 0.02 ? "stabile" : `${v > 0 ? "in salita, +" : "in calo, "}${numero(v)} m in un'ora`;
-
-function estremi(s) {
-  const valori = [...s.serie.map((p) => p[1]), ...Object.values(s.soglie).filter((v) => v !== null)];
-  const min = Math.min(...valori), max = Math.max(...valori), aria = (max - min || 1) * 0.08;
-  return [min - aria, max + aria];
-}
-
-// L'asta graduata che si vede sugli argini: acqua fino al livello, tre tacche per le soglie.
-function asta(s) {
-  const [min, max] = estremi(s), u = ultimo(s);
-  const y = (v) => 122 - ((v - min) / (max - min)) * 120;
-  const passo = [0.5, 1, 2, 5].find((p) => (max - min) / p <= 9) || 10;
-  let tacche = "";
-  for (let v = Math.ceil(min / passo) * passo; v < max; v += passo) tacche += `<path class="tacca" d="M30 ${y(v).toFixed(1)}h8"/>`;
-  return `<svg class="asta" viewBox="0 0 58 124" aria-hidden="true"><rect class="tubo" x="2" y="2" width="26" height="120" rx="4"/>${
-    u ? `<rect class="acqua" x="2" y="${y(u[1]).toFixed(1)}" width="26" height="${(122 - y(u[1])).toFixed(1)}" rx="3"/>` : ""}${tacche}${
-    ["ordinaria", "moderata", "elevata"].map((k, i) => s.soglie[k] === null ? "" : `<path class="soglia s${i + 1}" d="M2 ${y(s.soglie[k]).toFixed(1)}h48"/>`).join("")}</svg>`;
-}
-
-function cartaFiume(s) {
-  const u = ultimo(s), l = LIVELLI[livello(s)];
-  return `<a class="fiume ${l.classe}" href="#/idromonitor/${s.id}">${asta(s)}<div><h3>${esc(s.nome)}</h3>
-    <p class="livello">${u ? `${numero(u[1])} m` : "–"}</p><p class="stato">${l.nome}</p>
-    <small>${u ? `${livello(s) < 0 ? "" : `${andamento(variazione(s.serie))}<br>`}rilevato il ${oraMs(u[0])}, a ${s.km} km da Pernumia` : "nessun dato"}</small></div></a>`;
-}
-
-const FONTE = `Dati ARPAV non convalidati, con soglie del Centro Funzionale o scelte dal gruppo. Non sostituiscono i <a href="https://www.regione.veneto.it/web/protezione-civile/cfd" target="_blank" rel="noopener">bollettini del Centro Funzionale Decentrato</a>.`;
-
-function vecchi(n, tot) {
-  return n ? `<p class="errore" style="margin-bottom:24px">${n === tot ? "I dati qui sotto sono vecchi" : `${plurale(n, "stazione ha un dato vecchio o mancante", "stazioni hanno dati vecchi o mancanti")}`}: guarda sempre l'ora di rilevazione prima di decidere.</p>` : "";
-}
-
-const mm = (v) => `${numero(v, 1)} mm`;
-
-function rigaPioggia(piogge) {
-  const buone = piogge.filter((p) => intensita(p) >= 0);
-  if (!buone.length) return `<p class="tenue">Pioggia: nessun dato recente.</p>`;
-  const max = (ore) => buone.reduce((a, b) => (caduta(b, ore) > caduta(a, ore) ? b : a));
-  const giorno = max(24), ora = max(1);
-  const testo = caduta(giorno, 24) === 0 ? "Nessuna pioggia nelle ultime 24 ore"
-    : `${mm(caduta(giorno, 24))} in 24 ore a ${esc(giorno.nome)}${caduta(ora, 1) > 0 ? `<br>${mm(caduta(ora, 1))} nell'ultima ora a ${esc(ora.nome)}` : ""}`;
-  return `<ul class="lista"><li><a class="voce" href="#/idromonitor/pioggia"><span><strong>Pioggia più intensa vicino a Pernumia</strong><small>${testo}</small></span>${icona("caret-right")}</a></li></ul>`;
-}
-
-function cartaPioggia(p) {
-  if (!p.fine) return `<article class="fiume pioggia ln"><div><h3>${esc(p.nome)}</h3><p class="livello">–</p><p class="stato">Nessun dato ricevuto</p><small>a ${p.km} km</small></div></article>`;
-  const l = PIOGGE[intensita(p)], ore = p.ore.slice(-24), cima = Math.max(2, ...ore);
-  return `<article class="fiume pioggia ${l.classe}"><div><h3>${esc(p.nome)}</h3>
-    <p class="livello">${mm(caduta(p, 1))} <span class="tenue">in un'ora</span></p><p class="stato">${l.nome}</p>
-    <div class="barre" role="img" aria-label="Pioggia ora per ora nelle ultime 24 ore, massimo ${mm(Math.max(...ore))} in un'ora">${ore.map((v) => `<i style="height:${v ? Math.max(6, (v / cima) * 100).toFixed(0) : 0}%"></i>`).join("")}</div>
-    <small class="estremi"><span>24 ore prima</span><span>ultima ora</span></small>
-    <dl class="cumulate">${[3, 6, 24, 48].map((h) => `<div><dt>${h} ore</dt><dd>${numero(caduta(p, h), 1)}</dd></div>`).join("")}</dl>
-    <small>millimetri, rilevati il ${oraMs(p.fine)}, a ${p.km} km da Pernumia</small></div></article>`;
-}
-
-export async function idromonitor(pioggia) {
-  const { stazioni, piogge } = await leggiIdro();
-  const scelta = (via, nome, n, attiva) => `<a href="#/idromonitor${via}"${attiva ? ' aria-current="page"' : ""}>${nome} <span>${n}</span></a>`;
-  return {
-    titolo: pioggia ? "IdroMonitor, pioggia" : "IdroMonitor",
-    html: `${capo("IdroMonitor", pioggia ? "Pluviometri più vicini a Pernumia." : "Le tacche colorate sull'asta sono le tre soglie: ordinaria, moderata, elevata.", `<button class="btn" data-az="aggiorna-idro">${icona("arrows-clockwise")}Aggiorna</button><button class="btn" data-az="report" data-quale="idro">${PDF}Report PDF</button>`)}
-      <nav class="segmenti filtri-idro" aria-label="Fiumi o pioggia">${scelta("", "Fiumi", stazioni.length, !pioggia)}${scelta("/pioggia", "Pioggia", piogge.length, pioggia)}</nav>
-      ${pioggia ? vecchi(piogge.filter((p) => intensita(p) < 0).length, piogge.length) : vecchi(stazioni.filter((s) => livello(s) < 0).length, stazioni.length)}
-      <div class="fiumi">${pioggia ? piogge.map(cartaPioggia).join("") : stazioni.map(cartaFiume).join("")}</div><p class="tenue" style="margin-top:24px">${FONTE}</p>`
-  };
-}
-
-export async function fiume(id) {
-  const s = (await leggiIdro()).stazioni.find((x) => x.id === id);
-  if (!s) return nonTrovata();
-  const u = ultimo(s), l = LIVELLI[livello(s)];
-  return {
-    titolo: s.nome,
-    html: `${indietro("#/idromonitor", "IdroMonitor")}${capo(s.nome, u ? `Rilevato il ${oraMs(u[0])}` : "")}${vecchi(livello(s) < 0 ? 1 : 0, 1)}
-      <div class="due"><section class="blocco"><header><h2>Ultimi 3 giorni disponibili</h2></header><figure class="grafico"><p class="lettura" id="lettura"></p><div id="tela"></div></figure></section>
-      <section class="blocco"><header><h2>Adesso</h2></header><dl class="dati ${l.classe}">
-        ${[["Livello", u ? `${numero(u[1])} m` : "–"], ["Stato", `<span class="stato">${l.nome}</span>`], ["Andamento", livello(s) < 0 ? "non disponibile: dato vecchio" : andamento(variazione(s.serie))],
-          ["Soglia ordinaria", `${numero(s.soglie.ordinaria)} m`], ["Soglia moderata", `${numero(s.soglie.moderata)} m`], ["Soglia elevata", `${numero(s.soglie.elevata)} m`],
-          ["Origine delle soglie", s.fonte_soglie === "cfd" ? "Centro Funzionale, DGR 1875/2019" : "Impostate dal gruppo, da verificare"]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}
-      </dl></section></div><p class="tenue">${FONTE}</p>`,
-    dopo: (el) => grafico(el.querySelector("#tela"), el.querySelector("#lettura"), s)
-  };
-}
-
-function grafico(tela, lettura, s) {
-  if (!s.serie.length) return void (tela.innerHTML = "<p>Nessun dato da disegnare.</p>");
-  const disegna = () => {
-    const W = tela.clientWidth, H = 260, sx = 40, giu = 26, su = 10;
-    if (!W) return;
-    const [min, max] = estremi(s), t0 = s.serie[0][0], t1 = ultimo(s)[0];
-    const x = (t) => sx + ((t - t0) / (t1 - t0 || 1)) * (W - sx - 8);
-    const y = (v) => H - giu - ((v - min) / (max - min)) * (H - giu - su);
-    const passo = [0.1, 0.25, 0.5, 1, 2, 5].find((p) => (max - min) / p <= 6) || 10;
-    let griglia = "";
-    for (let v = Math.ceil(min / passo) * passo; v < max; v += passo) griglia += `<path class="griglia" d="M${sx} ${y(v)}H${W - 8}"/><text x="${sx - 6}" y="${y(v) + 4}" text-anchor="end">${numero(v, passo < 0.5 ? 2 : 1)}</text>`;
-    const giorno = new Date(t0);
-    giorno.setHours(24, 0, 0, 0);
-    for (; giorno.getTime() < t1; giorno.setDate(giorno.getDate() + 1)) {
-      const gx = x(giorno.getTime());
-      griglia += `<path class="griglia" d="M${gx} ${su}V${H - giu}"/>${gx < W - 40 ? `<text x="${gx + 4}" y="${H - 8}">${giorno.toLocaleDateString("it-IT", { day: "numeric", month: "short" })}</text>` : ""}`;
-    }
-    tela.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Livello del fiume: minimo ${numero(Math.min(...s.serie.map((p) => p[1])))} metri, massimo ${numero(Math.max(...s.serie.map((p) => p[1])))} metri">${griglia}${
-      ["ordinaria", "moderata", "elevata"].map((k, i) => s.soglie[k] === null ? "" : `<path class="soglia s${i + 1}" d="M${sx} ${y(s.soglie[k])}H${W - 8}"/>`).join("")}
-      <path class="curva" d="M${s.serie.map((p) => `${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}`).join("L")}"/><path class="mirino" d=""/><circle class="punto" r="5"/></svg>`;
-    const segna = (p) => {
-      tela.querySelector(".mirino").setAttribute("d", `M${x(p[0])} ${su}V${H - giu}`);
-      const c = tela.querySelector(".punto");
-      c.setAttribute("cx", x(p[0])); c.setAttribute("cy", y(p[1]));
-      lettura.innerHTML = `<strong>${numero(p[1])} m</strong> <span class="tenue">${oraMs(p[0])}</span>`;
-    };
-    segna(ultimo(s));
-    const svg = tela.querySelector("svg");
-    svg.addEventListener("pointermove", (e) => {
-      const t = t0 + ((e.clientX - svg.getBoundingClientRect().left - sx) / (W - sx - 8)) * (t1 - t0);
-      segna(s.serie.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a)));
-    });
-    svg.addEventListener("pointerleave", () => segna(ultimo(s)));
-  };
-  let larga = 0;
-  new ResizeObserver(() => { if (tela.clientWidth !== larga) { larga = tela.clientWidth; disegna(); } }).observe(tela);
-}
-
 // ---------- documenti e protocollo ----------
 
 export function documenti() {
@@ -395,7 +263,7 @@ export function protocollo(id) {
 // ---------- impostazioni ----------
 
 export function impostazioni() {
-  const i = D.impostazioni(), tema = document.documentElement.dataset.tema || "";
+  const i = D.impostazioni(), tema = document.documentElement.dataset.tema;
   const anno = Number(oggiIso().slice(0, 4)), usati = D.protocolli().some((p) => p.anno === anno);
   return {
     titolo: "Impostazioni",
@@ -406,7 +274,7 @@ export function impostazioni() {
         ${campo({ k: "ruoloFirma", l: "Ruolo di chi firma di solito", obbl: true }, i.ruoloFirma)}
         ${campo({ k: "firmatario", l: "Nome di chi firma di solito", obbl: true }, i.firmatario)}
         <div class="intero"><button class="btn primo">Salva</button></div></form></section></div><div>
-      <section class="blocco"><header><h2>Aspetto</h2></header><div class="tasti" role="group" aria-label="Aspetto">${[["", "Automatico"], ["chiaro", "Chiaro"], ["scuro", "Scuro"]].map(([v, n]) => `<button class="btn piccolo${v === tema ? " primo" : ""}" data-az="tema" data-valore="${v}" aria-pressed="${v === tema}">${n}</button>`).join("")}</div></section>
+      <section class="blocco"><header><h2>Aspetto</h2></header><div class="tasti" role="group" aria-label="Aspetto">${[["chiaro", "Chiaro"], ["scuro", "Scuro"], ["auto", "Automatico"]].map(([v, n]) => `<button class="btn piccolo${v === tema ? " primo" : ""}" data-az="tema" data-valore="${v}" aria-pressed="${v === tema}">${n}</button>`).join("")}</div><p class="tenue" style="margin-top:12px">Con Automatico segue il telefono o il computer.</p></section>
       <section class="blocco"><header><h2>Dati su questo dispositivo</h2></header><p class="tenue" style="margin-bottom:12px">In questa prova non ci sono accessi personali: ogni telefono o PC ha i suoi dati. Non inserire dati reali dei membri.</p>
         <div class="tasti"><button class="btn piccolo" data-az="esporta">${icona("download-simple")}Scarica copia</button><button class="btn piccolo" data-az="importa">${icona("upload-simple")}Carica copia</button><button class="btn piccolo pericolo" data-az="ripristina-demo">Riparti dai dati di prova</button></div></section></div></div>`
   };

@@ -1,9 +1,14 @@
 // Avvio, menu, indirizzi (#/...) e comandi. Le schermate sono in pagine.js.
 
+import { leggiAllerte } from "./allerte.js";
 import * as D from "./dati.js";
 import { DOTAZIONI, TIPI } from "./config.js";
+import { leggiIdro, ultimo } from "./idro.js";
 import * as P from "./pagine.js";
 import * as M from "./moduli.js";
+import * as I from "./pagine-idro.js";
+import { nonTrovata } from "./parti.js";
+import { sala } from "./sala.js";
 import { esc, icona, oggiIso, oraMs, scaricaFile } from "./util.js";
 
 const pagina = document.getElementById("pagina");
@@ -26,16 +31,20 @@ function scegli({ parti: [a, b, c], filtri }) {
   if (a === "scadenze") return P.scadenze(filtri);
   if (a === "membri") return b ? P.scheda("membri", b) : P.archivio("membri", filtri);
   if (a === "dotazioni") {
-    if (b && !DOTAZIONI.includes(b)) return P.nonTrovata();
+    if (b && !DOTAZIONI.includes(b)) return nonTrovata();
     return c ? P.scheda(b, c) : P.archivio(b || "tutte", filtri);
   }
-  if (a === "idromonitor" || a === "fiumi") return b && b !== "pioggia" ? P.fiume(b) : P.idromonitor(b === "pioggia");
+  if (a === "idromonitor" || a === "fiumi") {
+    const via = { undefined: I.fiumi, pioggia: I.pioggia, allerte: I.allerte, sala, bacini: () => I.bacini(c), scegli: () => I.scegli(c === "pioggia") };
+    return (via[b] || (() => I.fiume(b)))();
+  }
   if (a === "documenti") return b === "nuovo" ? P.nuovoProtocollo(filtri) : b ? P.protocollo(b) : P.documenti();
   if (a === "impostazioni") return P.impostazioni();
-  return P.nonTrovata();
+  return nonTrovata();
 }
 
 let giro = 0;
+let esci = null; // ferma orologi e aggiornamenti della pagina che si lascia
 
 async function mostra({ fermo = false } = {}) {
   const mio = ++giro;
@@ -51,8 +60,11 @@ async function mostra({ fermo = false } = {}) {
   if (mio !== giro) return; // nel frattempo si è cambiata pagina
   menu((dove.parti[0] || "").replace("fiumi", "idromonitor"));
   document.title = `${v.titolo} - Protezione Civile Pernumia`;
+  if (typeof esci === "function") esci();
+  document.body.classList.toggle("in-sala", !!v.intera);
+  if (!v.intera && document.fullscreenElement) document.exitFullscreen();
   pagina.innerHTML = v.html;
-  v.dopo?.(pagina);
+  esci = v.dopo?.(pagina, () => mostra({ fermo: true }));
   if (!fermo) {
     window.scrollTo(0, 0);
     if (giro > 1) pagina.querySelector("h1")?.focus({ preventScroll: true });
@@ -133,7 +145,7 @@ async function scaricaPdf(tasto, fai) {
 const REPORT = {
   scadenze: (p) => p.pdfScadenze(),
   inventario: (p) => p.pdfInventario(),
-  idro: async (p) => p.pdfIdro(await (await import("./idro.js")).leggiIdro())
+  idro: async (p) => p.pdfIdro(await leggiIdro(), await leggiAllerte())
 };
 
 // ---------- comandi ----------
@@ -145,14 +157,30 @@ const AZIONI = {
   "aggiorna-idro": async (_, tasto) => {
     tasto.disabled = true;
     try {
-      const { ultimo, leggiIdro } = await import("./idro.js");
-      const { stazioni } = await leggiIdro(true);
+      const { stazioni } = await leggiIdro({ forza: true });
       await mostra({ fermo: true });
-      avvisa(`Ultima misura disponibile: ${oraMs(Math.max(...stazioni.map((s) => ultimo(s)?.[0] || 0)))}`);
+      const ultima = Math.max(0, ...stazioni.map((s) => ultimo(s)?.[0] || 0));
+      avvisa(ultima ? `Ultima misura disponibile: ${oraMs(ultima)}` : "ARPAV non ha dato nessuna misura.");
     } finally {
       tasto.disabled = false;
     }
   },
+
+  segui: async ({ id, si }) => {
+    D.segui("fiumi", [id], !!si);
+    await mostra({ fermo: true });
+    avvisa(si ? "Ora segui questa stazione." : "Non segui più questa stazione.", () => D.segui("fiumi", [id], !si));
+  },
+  "ore-monte": ({ id }) => apri({
+    titolo: "Ore di arrivo della piena", conferma: "Salva",
+    corpo: M.campo({ k: "ore", l: "Ore dalla stazione a monte", tipo: "number", min: 0, max: 72, passo: 0.5, intero: true, aiuto: "Se lasci vuoto si torna al calcolo automatico." }, D.idro().ritardi[id]),
+    salva: ({ ore }) => {
+      const { [id]: _, ...altri } = D.idro().ritardi;
+      D.scriviIdro({ ritardi: ore === "" ? altri : { ...altri, [id]: ore } });
+      return { testo: ore === "" ? "Si torna al calcolo automatico." : "Ore salvate." };
+    }
+  }),
+  "schermo-intero": () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
 
   nuovo: ({ tipo }) => apri(M.moduloRecord(tipo)),
   modifica: ({ tipo, id }) => apri(M.moduloRecord(tipo, id)),
@@ -197,8 +225,8 @@ const AZIONI = {
   "annulla-protocollo": ({ id }) => apri(M.moduloAnnulla(id)),
 
   tema: ({ valore }) => {
-    if (valore) { localStorage.setItem("tema", valore); document.documentElement.dataset.tema = valore; }
-    else { localStorage.removeItem("tema"); delete document.documentElement.dataset.tema; }
+    localStorage.setItem("tema", valore);
+    document.documentElement.dataset.tema = valore;
     mostra({ fermo: true });
   },
   esporta: () => {

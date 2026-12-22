@@ -9,7 +9,7 @@ Sito statico: solo HTML, CSS e JavaScript, senza Node e senza server. Lo pubblic
 - **Home**: cosa è scaduto, cosa scade, fiumi, scorte da riordinare
 - **Scadenze**: elenco unico di membri, mezzi, D.P.I., attrezzature e materiali, con rinnovo
 - **Dotazioni**: schede, ricerca, carico e scarico dei materiali
-- **IdroMonitor**: livelli dei fiumi con soglie e grafico, pioggia ora per ora (dati ARPAV)
+- **IdroMonitor** (dati ARPAV): livelli dei fiumi con soglie e grafico, pioggia ora per ora; scelta fra 120 stazioni e 202 pluviometri; stazioni in ordine da monte a valle con la stima dell'arrivo della piena; allerte per la zona di Pernumia (E1) e bollettini del Centro Funzionale; sala operativa a schermo intero
 - **Documenti**: report PDF e protocollo numerato, tutti con la stessa intestazione
 
 ## Limiti della prova
@@ -21,15 +21,17 @@ Sito statico: solo HTML, CSS e JavaScript, senza Node e senza server. Lo pubblic
 
 ## Pubblicazione
 
-`.github/workflows/pubblica.yml` pubblica a ogni modifica su `main` e a orario (GitHub può ritardare), dopo aver scaricato fiumi e pioggia da ARPAV. Si attiva da **Settings > Pages > Source: GitHub Actions**. GitHub sospende gli aggiornamenti a orario se il repository resta fermo per 60 giorni: si riattivano dalla scheda **Actions**.
+`.github/workflows/pubblica.yml` pubblica a ogni modifica su `main` e a orario (GitHub può ritardare), dopo aver scaricato fiumi e pioggia da ARPAV, allerte dal Dipartimento della Protezione Civile (dati aperti, CC-BY 4.0) ed elenco dei bollettini dalla Regione. Si attiva da **Settings > Pages > Source: GitHub Actions**. GitHub sospende gli aggiornamenti a orario se il repository resta fermo per 60 giorni: si riattivano dalla scheda **Actions**.
 
-Il sito legge ARPAV anche direttamente dal browser quando il file ha più di 20 minuti o si preme **Aggiorna**. Se non riesce, resta l'ultimo dato, che dopo 3 ore compare come vecchio. Quello incluso nel repository è del 20 ottobre 2026.
+Il sito legge ARPAV anche direttamente dal browser quando il file ha più di 20 minuti o si preme **Aggiorna**. Se non riesce, resta l'ultimo dato, che dopo 3 ore compare come vecchio. `dati/idro.json` nel repository è vuoto: lo riempie la pubblicazione.
 
 ## Dove mettere le mani
 
 | File | Contenuto |
 |---|---|
 | `js/config.js` | Dati del gruppo, campi delle schede, tipi di scadenza |
+| `dati/catalogo.json` | Stazioni e pluviometri: fiume, ordine da monte a valle, soglie |
+| `js/piena.js` | Stima dell'arrivo della piena, uguale al gestionale originale; in più, se manca una misura, un ordine di grandezza dalla distanza |
 | `js/pdf.js` | Carta intestata e tutti i PDF |
 | `js/demo.js` | Dati inventati di partenza |
 | `css/app.css`, `DESIGN.md` | Aspetto |

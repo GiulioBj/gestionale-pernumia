@@ -28,6 +28,10 @@ jobs:
         run: python3 -u scripts/aggiorna_idro.py
         timeout-minutes: 4
         continue-on-error: true
+      - name: Aggiorna allerte e bollettini
+        run: python3 -u scripts/aggiorna_allerte.py
+        timeout-minutes: 4
+        continue-on-error: true
       - name: Raccogli i file del sito
         run: |
           mkdir _sito

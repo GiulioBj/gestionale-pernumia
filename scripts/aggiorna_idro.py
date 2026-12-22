@@ -2,6 +2,8 @@
 
 Lo lancia GitHub prima di ogni pubblicazione. Se una stazione non risponde resta
 il suo ultimo dato già pubblicato sul sito, che dopo 3 ore compare come vecchio.
+Qui ci sono solo le stazioni seguite in partenza, con tutto il loro fiume; le altre
+le legge il browser quando qualcuno le sceglie.
 """
 import json
 import time
@@ -11,7 +13,8 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-FILE = Path(__file__).resolve().parent.parent / "dati" / "idro.json"
+CARTELLA = Path(__file__).resolve().parent.parent / "dati"
+FILE = CARTELLA / "idro.json"
 API = "https://api.arpa.veneto.it/REST/v1/meteo_meteogrammi_tabella?codseqst="
 PUBBLICATO = "https://giuliobj.github.io/gestionale-pernumia/dati/idro.json"
 ORA = 3600 * 1000
@@ -100,7 +103,7 @@ def due_volte(lavoro):
 
 
 def istante(stazione):
-    return stazione["fine"] if "fine" in stazione else stazione["serie"][-1][0]
+    return stazione["fine"] if "fine" in stazione else (stazione["serie"] or [[0]])[-1][0]
 
 
 def riprendi(dati):
@@ -121,6 +124,8 @@ def riprendi(dati):
 def main():
     dati = json.loads(FILE.read_text(encoding="utf-8"))
     riprendi(dati)
+    catalogo = json.loads((CARTELLA / "catalogo.json").read_text(encoding="utf-8"))
+    nomi = {s["id"]: s["nome"] for gruppo in catalogo.values() for s in gruppo}
     lavori = [(fiume, s) for s in dati["stazioni"]] + [(pioggia, s) for s in dati["piogge"]]
     riuscite = 0
     # se ARPAV non risponde alla prima stazione non si aspettano tutte le altre
@@ -134,9 +139,9 @@ def main():
             if nuovo:
                 s.update(nuovo)
                 riuscite += 1
-                print(f"{s['nome']}: {len(s['serie'])} misure, ultima {s['serie'][-1]}" if "serie" in nuovo else f"{s['nome']}: {sum(s['ore'][-24:]):.1f} mm in 24 ore")
+                print(f"{nomi[s['id']]}: {len(s['serie'])} misure, ultima {s['serie'][-1]}" if "serie" in nuovo else f"{nomi[s['id']]}: {sum(s['ore'][-24:]):.1f} mm in 24 ore")
             else:
-                print(f"::warning::{s['nome']}: {errore}. Resta il dato precedente.")
+                print(f"::warning::{nomi[s['id']]}: {errore}. Resta il dato precedente.")
     FILE.write_text(json.dumps(dati, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Stazioni aggiornate: {riuscite} su {len(dati['stazioni']) + len(dati['piogge'])}")
 
