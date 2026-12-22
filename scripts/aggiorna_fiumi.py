@@ -48,7 +48,12 @@ def main():
             istanti = len({p[0] for p in serie})
             print(f"{s['nome']}: {len(serie)} misure, {istanti} orari diversi, ultime {serie[-3:]}")
             if istanti < len(serie):
-                print("  orari doppi, ultime righe di ARPAV:", json.dumps(risposta["data"][-3:], ensure_ascii=False))
+                sensori = {}
+                for x in risposta["data"]:
+                    if x.get("tipo") == "LIDRO":
+                        sensori.setdefault((x.get("codice"), x.get("nome_sensore"), x.get("unitnm")), []).append((x["dataora"], x["valore"]))
+                for nome, righe in sensori.items():
+                    print("  orari doppi, sensore", nome, len(righe), "righe, prime", righe[:2], "ultime", righe[-2:])
         except (OSError, ValueError) as errore:
             print(f"::warning::{s['nome']}: {errore}")
     if riuscite:
