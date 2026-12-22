@@ -6,7 +6,7 @@ import { COLORI, giorni, leggiAllerte, RISCHI } from "./allerte.js";
 import { ZONA } from "./config.js";
 import { caduta, classeOnda, conSoglie, èPiena, intensita, leggiCatalogo, leggiIdro, LIVELLI, livello, ondeInCorso, PIOGGE, statoFiume, ultimo, variazione } from "./idro.js";
 import { capo, indietro, nonTrovata, PDF, vuoto } from "./parti.js";
-import { dataBreve, dataLunga, esc, icona, numero, oraMs, plurale, quantita, semplice } from "./util.js";
+import { dataBreve, dataLunga, esc, icona, numero, oggiIso, oraMs, piuGiorni, plurale, quantita, semplice } from "./util.js";
 
 const CFD = "https://www.regione.veneto.it/avvisiCFD";
 
@@ -180,13 +180,17 @@ export async function allerte() {
     ? `<p class="livello stato">${max === null ? "Non leggibile" : COLORI[max].nome}</p><dl>${Object.entries(RISCHI).map(([k, n]) => `<div class="l${g.rischi[k] ?? "n"}"><dt>${n}</dt><dd class="stato">${g.rischi[k] === null ? "non leggibile" : COLORI[g.rischi[k]].nome}</dd></div>`).join("")}</dl>`
     : `<p class="livello stato">Non disponibile</p><p>${nome === "Domani" ? "Il bollettino con la giornata di domani esce di solito tra le 14 e le 16." : "Non ho un bollettino che copra oggi: apri quello della Regione."}</p>`}</section>`;
   const emesso = a && `${dataBreve(a.emesso.slice(0, 10))} alle ${a.emesso.slice(11)}`;
+  // Il sito della Regione a volte non risponde al gestionale: un elenco fermo farebbe credere
+  // che non ci sia niente di nuovo, quindi dopo due giorni non si mostra più.
+  const elenco = a?.bollettini || [], recenti = elenco[0]?.data >= piuGiorni(oggiIso(), -1) ? elenco : [];
   return {
     titolo: "Allerte",
     html: `${testata("allerte", `Pernumia è nella zona ${ZONA}${a ? `: ${esc(a.zona)}` : ""}.`)}
       <div class="allerte">${giorni(a).map(giorno).join("")}</div>
       <p class="tenue sotto">${a ? `Dal bollettino nazionale emesso il ${emesso}, che riporta le valutazioni della Regione. ` : ""}Vento, neve, ghiaccio e caldo non sono compresi: si leggono solo nel documento della Regione, che è quello che fa fede.</p>
-      <section class="blocco"><header><h2>Bollettini del Centro Funzionale</h2><a href="${CFD}" target="_blank" rel="noopener">Tutti sul sito della Regione</a></header>
-        ${a?.bollettini.length ? `<ul class="lista">${a.bollettini.map((b) => `<li><a class="voce" href="${esc(b.url)}" target="_blank" rel="noopener"><span><strong>${esc(b.titolo)}</strong><small>${dataLunga(b.data)}, PDF</small></span>${icona("file-pdf")}</a></li>`).join("")}</ul>` : vuoto("Non riesco a leggere l'elenco dei bollettini.", `<a class="btn" href="${CFD}" target="_blank" rel="noopener">Apri il sito della Regione</a>`)}</section>
+      <section class="blocco"><header><h2>Bollettini del Centro Funzionale</h2></header>
+        <p><a class="btn primo" href="${CFD}" target="_blank" rel="noopener">${icona("file-text")}Apri i bollettini della Regione</a></p>
+        ${recenti.length ? `<ul class="lista sotto">${recenti.map((b) => `<li><a class="voce" href="${esc(b.url)}" target="_blank" rel="noopener"><span><strong>${esc(b.titolo)}</strong><small>${dataLunga(b.data)}, PDF</small></span>${icona("file-pdf")}</a></li>`).join("")}</ul>` : ""}</section>
       <p class="tenue">Allerte: Dipartimento della Protezione Civile, dati aperti CC-BY 4.0. Bollettini: Regione del Veneto.</p>`
   };
 }
