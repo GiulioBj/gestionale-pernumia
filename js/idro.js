@@ -106,19 +106,26 @@ async function aggiornaPioggia(p) {
   Object.assign(p, pioggiaDaApi(await chiedi(p.id)) || {});
 }
 
-// Prima il file pubblicato con il sito, che GitHub aggiorna più volte al giorno. Se è vecchio si prova
-// a leggere ARPAV direttamente: riesce solo se ARPAV lo permette ai siti esterni.
+// Si parte dal file pubblicato con il sito. Se ha più di 20 minuti, o si preme Aggiorna, si leggono
+// le misure direttamente da ARPAV (che lo permette ai siti esterni). Chi non risponde tiene il dato
+// del file, con la sua ora in vista.
 export async function leggiIdro(forza = false) {
   if (dati && !forza && Date.now() - dati.letto < 10 * 60e3) return dati;
   const r = await fetch("dati/idro.json", { cache: "no-cache" });
   if (!r.ok) throw new Error("Non riesco a leggere i dati di IdroMonitor.");
   const nuovi = await r.json();
-  const limite = Date.now() - 45 * 60e3;
-  if (nuovi.stazioni.some((s) => !ultimo(s) || ultimo(s)[0] < limite)) {
-    try {
-      await aggiornaFiume(nuovi.stazioni[0]);
-      await Promise.allSettled([...nuovi.stazioni.slice(1).map(aggiornaFiume), ...nuovi.piogge.map(aggiornaPioggia)]);
-    } catch { /* si resta sull'ultimo dato pubblicato, con la sua ora in vista */ }
+  // un aggiornamento non riuscito non deve far tornare indietro a dati più vecchi di quelli già letti
+  for (const s of nuovi.stazioni) {
+    const prima = dati?.stazioni.find((x) => x.id === s.id);
+    if (prima && ultimo(prima)?.[0] > (ultimo(s)?.[0] ?? 0)) s.serie = prima.serie;
+  }
+  for (const p of nuovi.piogge) {
+    const prima = dati?.piogge.find((x) => x.id === p.id);
+    if (prima?.fine > p.fine) Object.assign(p, { fine: prima.fine, ore: prima.ore });
+  }
+  const limite = Date.now() - 20 * 60e3;
+  if (forza || nuovi.stazioni.some((s) => !ultimo(s) || ultimo(s)[0] < limite)) {
+    await Promise.allSettled([...nuovi.stazioni.map(aggiornaFiume), ...nuovi.piogge.map(aggiornaPioggia)]);
   }
   // prima chi ha superato una soglia, poi i più vicini a Pernumia
   nuovi.stazioni.sort((a, b) => livello(b) - livello(a) || distanza(a) - distanza(b));

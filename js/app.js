@@ -41,11 +41,13 @@ async function mostra({ fermo = false } = {}) {
   const mio = ++giro;
   const dove = indirizzo();
   let v;
+  const attesa = setTimeout(() => { if (mio === giro && !fermo) pagina.innerHTML = '<p class="tenue" role="status">Leggo i dati di ARPAV…</p>'; }, 300);
   try {
     v = await scegli(dove);
   } catch (e) {
     v = { titolo: "Qualcosa non va", html: `<h1 tabindex="-1">Qualcosa non va</h1><p class="errore">${esc(e.message)}</p><p><button class="btn" data-az="ricarica">Riprova</button></p>` };
   }
+  clearTimeout(attesa);
   if (mio !== giro) return; // nel frattempo si è cambiata pagina
   menu((dove.parti[0] || "").replace("fiumi", "idromonitor"));
   document.title = `${v.titolo} - Protezione Civile Pernumia`;

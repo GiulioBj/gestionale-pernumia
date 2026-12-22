@@ -21,9 +21,9 @@ Sito statico: solo HTML, CSS e JavaScript, senza Node e senza server. Lo pubblic
 
 ## Pubblicazione
 
-`.github/workflows/pubblica.yml` pubblica a ogni modifica su `main` e ogni mezz'ora, dopo aver scaricato fiumi e pioggia da ARPAV. Si attiva da **Settings > Pages > Source: GitHub Actions**. GitHub sospende gli aggiornamenti a orario se il repository resta fermo per 60 giorni: si riattivano dalla scheda **Actions**.
+`.github/workflows/pubblica.yml` pubblica a ogni modifica su `main` e a orario (GitHub può ritardare), dopo aver scaricato fiumi e pioggia da ARPAV. Si attiva da **Settings > Pages > Source: GitHub Actions**. GitHub sospende gli aggiornamenti a orario se il repository resta fermo per 60 giorni: si riattivano dalla scheda **Actions**.
 
-A volte ARPAV non risponde ai computer di GitHub e GitHub può ritardare gli orari: in quei casi resta l'ultimo dato pubblicato, che dopo 3 ore compare come vecchio. Quello incluso nel repository è del 20 ottobre 2026.
+Il sito legge ARPAV anche direttamente dal browser quando il file ha più di 20 minuti o si preme **Aggiorna**. Se non riesce, resta l'ultimo dato, che dopo 3 ore compare come vecchio. Quello incluso nel repository è del 20 ottobre 2026.
 
 ## Dove mettere le mani
 
