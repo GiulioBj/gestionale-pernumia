@@ -9,9 +9,9 @@ Sito statico: solo HTML, CSS e JavaScript, senza Node e senza server. Lo pubblic
 - **Home**: cosa è scaduto, cosa scade, fiumi, scorte da riordinare
 - **Scadenze**: elenco unico di membri, mezzi, D.P.I., attrezzature e materiali, con rinnovo
 - **Dotazioni**: schede, ricerca, carico e scarico dei materiali
-- **IdroMonitor** (dati ARPAV): livelli dei fiumi con soglie e grafico, pioggia ora per ora; scelta fra 120 stazioni e 202 pluviometri; stazioni in ordine da monte a valle con la stima dell'arrivo della piena; sala operativa a schermo intero
+- **IdroMonitor** (dati ARPAV): livelli dei fiumi con soglie e grafico, pioggia ora per ora; scelta fra 120 stazioni e 202 pluviometri; stazioni in ordine da monte a valle con la stima dell'arrivo della piena; mappa delle stazioni su OpenStreetMap; sala operativa a schermo intero
 - **Allerte**: livelli di oggi e domani per la zona di Pernumia (E1), collegamenti ai bollettini CFD della Regione e bollettino nazionale completo da leggere nel sito
-- **Documenti**: report PDF e protocollo numerato, tutti con la stessa intestazione, anche su più pagine
+- **Documenti**: report PDF e protocollo numerato, tutti con la stessa intestazione, anche su più pagine; archivio dei documenti allegati a membri e dotazioni (PDF e foto, in questa prova solo sul dispositivo)
 
 ## Limiti della prova
 
@@ -39,4 +39,4 @@ Il sito legge ARPAV anche direttamente dal browser quando il file ha più di 20 
 
 Per provarlo sul PC: `python3 -m http.server` nella cartella, poi `http://localhost:8000`. I test sono facoltativi e usano Node solo per chi sviluppa: `node --test`.
 
-Librerie incluse: jsPDF e jsPDF-AutoTable (MIT), icone Phosphor (MIT), carattere Titillium Web (SIL OFL).
+Librerie incluse: jsPDF e jsPDF-AutoTable (MIT), Leaflet (BSD 2), icone Phosphor (MIT), carattere Titillium Web (SIL OFL).

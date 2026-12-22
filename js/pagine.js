@@ -4,12 +4,13 @@ import * as D from "./dati.js";
 import { DOTAZIONI, ENTE, TIPI } from "./config.js";
 import { leggiAllerte } from "./allerte.js";
 import { avvisiAllerte } from "./pagine-allerte.js";
+import * as F from "./file.js";
 import { leggiIdro } from "./idro.js";
 import { campo } from "./moduli.js";
 import { accendiLettera, campoDestinatari, campoTesto, destinatari, leggiDestinatari, leggiTesto, nomeDestinatario, righe, testoHtml } from "./lettera.js";
 import { avvisi, cartaFiume, rigaPioggia } from "./pagine-idro.js";
 import { capo, indietro, nonTrovata, PDF, vuoto } from "./parti.js";
-import { dataBreve, dataLunga, esc, icona, iniziali, oggiIso, piuGiorni, plurale, quando, quantita } from "./util.js";
+import { dataBreve, dataLunga, esc, icona, iniziali, numero, oggiIso, piuGiorni, plurale, quando, quantita, semplice } from "./util.js";
 
 const via = (tipo, id) => (tipo === "membri" ? `#/membri/${id}` : `#/dotazioni/${tipo}/${id}`);
 // ---------- scadenze ----------
@@ -152,6 +153,61 @@ export function archivio(tipo, filtri) {
   };
 }
 
+const peso = (byte) => (byte < 1e6 ? `${Math.max(1, Math.round(byte / 1e3))} KB` : `${numero(byte / 1e6, 1)} MB`);
+
+function rigaDocumento(d, conSoggetto) {
+  const estensione = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" }[d.formato];
+  const nomeFile = `${semplice(`${d.soggetto} ${d.nome}`).replace(/[^a-z0-9]+/g, "-")}.${estensione}`;
+  const dati = `data-tipo="${d.area}" data-id="${d.recordId}" data-did="${esc(d.id)}" data-file="${esc(d.file)}" data-nome="${esc(nomeFile)}"`;
+  return `<li class="documento"><a class="voce con-segno" data-apri-file="${esc(d.file)}" target="_blank" rel="noopener"><span class="segno" aria-hidden="true">${icona(estensione === "pdf" ? "file-pdf" : "image")}</span>
+    <span><strong>${esc(d.nome)}</strong><small>${conSoggetto ? `${esc(d.soggetto)} · ` : ""}${dataBreve(d.caricato)}, ${peso(d.misura)}</small></span></a>
+    <div class="tasti"><button class="btn piccolo quieto" data-az="scarica-documento" ${dati} aria-label="Scarica ${esc(d.nome)}">${icona("download-simple")}</button>${conSoggetto
+      ? `<a class="btn piccolo quieto" href="${via(d.area, d.recordId)}" aria-label="Vai alla scheda: ${esc(d.soggetto)}">${icona("caret-right")}</a>`
+      : `<button class="btn piccolo quieto pericolo" data-az="togli-documento" ${dati} aria-label="Elimina ${esc(d.nome)}">${icona("trash")}</button>`}</div></li>`;
+}
+
+// Gli indirizzi dei file si preparano prima del tocco: i telefoni bloccano le schede aperte in ritardo.
+function preparaFile(el) {
+  const pronti = [];
+  let uscito = false;
+  el.querySelectorAll("[data-apri-file]").forEach(async (a) => {
+    const f = await F.prendi(a.dataset.apriFile).catch(() => null);
+    if (uscito) return;
+    if (!f) return void (a.querySelector("small").textContent += ", file non presente su questo dispositivo");
+    a.href = URL.createObjectURL(new Blob([f.byte], { type: f.tipo }));
+    pronti.push(a.href);
+  });
+  // chi ha appena aperto un file in un'altra scheda deve poterlo ancora leggere
+  return () => { uscito = true; setTimeout(() => pronti.forEach((u) => URL.revokeObjectURL(u)), 60e3); };
+}
+
+export function archivioDocumenti(filtri) {
+  const tutti = D.tuttiIDocumenti();
+  const righe = (testo) => {
+    const parole = semplice(testo).split(/\s+/).filter(Boolean);
+    const trovati = tutti.filter((d) => { const dove = semplice(`${d.nome} ${d.soggetto} ${TIPI[d.area].singolare} ${TIPI[d.area].sotto(D.trova(d.area, d.recordId))}`); return parole.every((p) => dove.includes(p)); });
+    return trovati.length ? `<ul class="lista">${trovati.map((d) => rigaDocumento(d, true)).join("")}</ul>`
+      : vuoto(testo ? `Nessun documento per «${esc(testo)}».` : "Non c'è ancora nessun documento. Si caricano dalla scheda di un membro, di un mezzo o di un'attrezzatura.");
+  };
+  return {
+    titolo: "Archivio dei documenti",
+    html: `${indietro("#/documenti", "Documenti")}${capo("Archivio dei documenti", "I file caricati nelle schede di membri e dotazioni.")}
+      <div class="filtri"><div class="cerca">${icona("magnifying-glass")}<input type="search" id="cerca" aria-label="Cerca un documento" placeholder="Documento, nome o targa" value="${esc(filtri.get("q") || "")}"></div></div>
+      <div id="righe" aria-live="polite">${righe(filtri.get("q") || "")}</div>`,
+    dopo: (el) => {
+      let lascia = preparaFile(el);
+      el.querySelector("#cerca").addEventListener("input", (e) => {
+        const q = e.target.value.trim();
+        lascia();
+        el.querySelector("#righe").innerHTML = righe(q);
+        lascia = preparaFile(el);
+        history.replaceState(null, "", `#/documenti/archivio${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+      });
+      return () => lascia();
+    }
+  };
+}
+
 export function scheda(tipo, id) {
   const T = TIPI[tipo], r = D.trova(tipo, id);
   if (!r) return nonTrovata();
@@ -177,12 +233,16 @@ export function scheda(tipo, id) {
         <section class="blocco"><header><h2>Scadenze</h2></header>
           ${sc.length ? `<ul class="lista">${sc.map((s) => rigaScadenza(s, { conSoggetto: false, modifica: true })).join("")}</ul>` : vuoto("Nessuna scadenza registrata.")}
           <p style="margin-top:12px"><button class="btn" data-az="nuova-scadenza" ${dati}>${icona("plus")}Aggiungi scadenza</button></p></section>
+        <section class="blocco"><header><h2>Documenti</h2></header>
+          ${r.documenti?.length ? `<ul class="lista">${D.documentiDi(tipo, r).map((d) => rigaDocumento(d)).join("")}</ul>` : vuoto("Nessun documento caricato.")}
+          <p style="margin-top:12px"><button class="btn" data-az="nuovo-documento" ${dati}>${icona("upload-simple")}Carica documento</button></p></section>
         ${suoi.length ? `<section class="blocco"><header><h2>D.P.I. assegnati</h2></header><ul class="lista">${suoi.map((d) => voceRecord("dpi", { ...d, membroId: "" })).join("")}</ul></section>` : ""}
         ${r.movimenti?.length ? `<section class="blocco"><header><h2>Ultimi movimenti</h2></header><ul class="lista">${r.movimenti.slice(0, 10).map((m) => `<li class="voce"><span><strong>${m.quantita > 0 ? "Caricati" : "Prelevati"} ${quantita(Math.abs(m.quantita))} ${esc(r.unita)}</strong><small>${esc(m.motivo || "Senza motivo")}</small></span><small>${dataBreve(m.data)}</small></li>`).join("")}</ul></section>` : ""}
       </div><div>
         <section class="blocco"><header><h2>Dati</h2></header><dl class="dati">${righe.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>
         <button class="btn quieto pericolo" data-az="elimina" ${dati}>${icona("trash")}Elimina scheda</button>
-      </div></div>`
+      </div></div>`,
+    dopo: preparaFile
   };
 }
 
@@ -198,8 +258,9 @@ export function documenti() {
       <div class="due"><section class="blocco"><header><h2>Registro del protocollo</h2></header>
         ${lista.length ? `<ul class="lista">${lista.map((p) => `<li><a class="voce" href="#/documenti/${p.id}"><span><strong class="${p.stato === "annullato" ? "barrato" : ""}">${esc(p.oggetto)}</strong><small>${D.sigla(p)} del ${dataBreve(p.data)} · ${esc(destinatari(p).map(nomeDestinatario).join(", "))}${p.stato === "annullato" ? ' · <span class="stato scaduta">annullato</span>' : ""}</small></span>${icona("caret-right")}</a></li>`).join("")}</ul>` : vuoto("Nessun protocollo registrato.")}
       </section>
+      <div><section class="blocco"><header><h2>File delle schede</h2></header><ul class="lista"><li><a class="voce" href="#/documenti/archivio"><span><strong>Archivio dei documenti</strong><small>${plurale(D.tuttiIDocumenti().length, "file caricato", "file caricati")}: libretti, assicurazioni, certificati</small></span>${icona("caret-right")}</a></li></ul></section>
       <section class="blocco"><header><h2>Report</h2></header><ul class="lista">${report.map(([k, t, d]) => `<li class="voce"><span><strong>${t}</strong><small>${d}</small></span><button class="btn piccolo" data-az="report" data-quale="${k}" aria-label="Scarica il PDF: ${t}">${PDF}PDF</button></li>`).join("")}</ul>
-        <p class="tenue" style="margin-top:12px">La scheda PDF di un membro o di un mezzo si scarica dalla sua pagina.</p></section></div>`
+        <p class="tenue" style="margin-top:12px">La scheda PDF di un membro o di un mezzo si scarica dalla sua pagina.</p></section></div></div>`
   };
 }
 
@@ -288,7 +349,7 @@ export function impostazioni() {
         ${campo({ k: "firmatario", l: "Nome di chi firma di solito", obbl: true }, i.firmatario)}
         <div class="intero"><button class="btn primo">Salva</button></div></form></section></div><div>
       <section class="blocco"><header><h2>Aspetto</h2></header><div class="tasti" role="group" aria-label="Aspetto">${[["chiaro", "Chiaro"], ["scuro", "Scuro"], ["auto", "Automatico"]].map(([v, n]) => `<button class="btn piccolo${v === tema ? " primo" : ""}" data-az="tema" data-valore="${v}" aria-pressed="${v === tema}">${n}</button>`).join("")}</div><p class="tenue" style="margin-top:12px">Con Automatico segue il telefono o il computer.</p></section>
-      <section class="blocco"><header><h2>Dati su questo dispositivo</h2></header><p class="tenue" style="margin-bottom:12px">In questa prova non ci sono accessi personali: ogni telefono o PC ha i suoi dati. Non inserire dati reali dei membri.</p>
+      <section class="blocco"><header><h2>Dati su questo dispositivo</h2></header><p class="tenue" style="margin-bottom:12px">In questa prova non ci sono accessi personali: ogni telefono o PC ha i suoi dati. Non inserire dati o documenti reali dei membri. La copia non contiene i file allegati.</p>
         <div class="tasti"><button class="btn piccolo" data-az="esporta">${icona("download-simple")}Scarica copia</button><button class="btn piccolo" data-az="importa">${icona("upload-simple")}Carica copia</button><button class="btn piccolo pericolo" data-az="ripristina-demo">Riparti dai dati di prova</button></div></section></div></div>`
   };
 }

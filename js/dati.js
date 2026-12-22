@@ -118,6 +118,27 @@ export function togliScadenza(tipo, recordId, id) {
   return () => { r.scadenze = prima; salva(); };
 }
 
+// ---------- documenti allegati ----------
+// Nella scheda c'è solo la descrizione; il file sta in file.js, con chiave `file`.
+
+export const documentiDi = (tipo, r) => (r.documenti || []).map((d) => ({ ...d, area: tipo, recordId: r.id, soggetto: TIPI[tipo].titolo(r) }));
+
+export const tuttiIDocumenti = () => Object.keys(TIPI).flatMap((t) => stato[t].flatMap((r) => documentiDi(t, r)))
+  .sort((a, b) => b.caricato.localeCompare(a.caricato) || a.nome.localeCompare(b.nome, "it"));
+
+export function aggiungiDocumento(tipo, recordId, dati) {
+  const r = trova(tipo, recordId);
+  r.documenti = [...(r.documenti || []), { ...dati, id: nuovoId(), caricato: oggiIso() }];
+  salva();
+}
+
+export function togliDocumento(tipo, recordId, id) {
+  const r = trova(tipo, recordId), prima = r.documenti;
+  r.documenti = prima.filter((d) => d.id !== id);
+  salva();
+  return () => { r.documenti = prima; salva(); };
+}
+
 // ---------- materiali ----------
 
 export const sottoScorta = (r) => r.minima > 0 && r.giacenza < r.minima;

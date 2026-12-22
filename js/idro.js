@@ -173,7 +173,7 @@ export async function leggiIdro({ forza = false, anche } = {}) {
   inCorso = aggiorna(richieste, forza);
   try { await inCorso; } finally { inCorso = null; }
 
-  const tutte = lette.map((s) => ({ ...s, serie: misure.get(s.id)?.serie || [], seguita: seguite.has(s.id), ore_monte: scelte.ritardi[s.id] ?? null, ritardo: scelte.stime[s.id] ?? s.ritardo ?? null }));
+  const tutte = lette.map((s) => ({ ...s, serie: misure.get(s.id)?.serie || [], seguita: seguite.has(s.id), ore_monte: scelte.ritardi[s.id] ?? null, ritardo: scelte.stime[coppia(cat.fiumi.find((m) => s.fiume && m.fiume === s.fiume && m.ordine === s.ordine - 1), s)] ?? s.ritardo ?? null }));
   tutte.forEach((s) => (s.vecchia = vecchio(s)));
   const piene = calcolaPiene(tutte);
   ricorda(piene, scelte.stime);
@@ -186,9 +186,12 @@ export async function leggiIdro({ forza = false, anche } = {}) {
 }
 
 // Le ore calcolate durante una piena, se affidabili, restano buone per la prossima.
+// Valgono fra due stazioni precise: se cambia quella a monte non si usano più.
+const coppia = (monte, valle) => `${monte?.id}>${valle.id}`;
 function ricorda(piene, stime) {
-  const nuove = Object.entries(piene).filter(([id, e]) => e.ritardo?.fonte === "calcolato" && e.ritardo.correlazione >= 0.7 && stime[id] !== e.ritardo.ore);
-  if (nuove.length) D.scriviIdro({ stime: { ...stime, ...Object.fromEntries(nuove.map(([id, e]) => [id, e.ritardo.ore])) } });
+  const nuove = Object.entries(piene).filter(([, e]) => e.ritardo?.fonte === "calcolato" && e.ritardo.correlazione >= 0.7)
+    .map(([id, e]) => [coppia(e.monte, { id }), e.ritardo.ore]).filter(([k, ore]) => stime[k] !== ore);
+  if (nuove.length) D.scriviIdro({ stime: { ...stime, ...Object.fromEntries(nuove) } });
 }
 
 // Si parla di piena solo se a valle si prevede di superare una soglia, o se le soglie non ci sono

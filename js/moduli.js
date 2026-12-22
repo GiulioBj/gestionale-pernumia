@@ -2,6 +2,7 @@
 
 import * as D from "./dati.js";
 import { TIPI } from "./config.js";
+import * as F from "./file.js";
 import { leggiDestinatari, leggiTesto } from "./lettera.js";
 import { dataBreve, esc, oggiIso, piuMesi, quantita } from "./util.js";
 
@@ -106,6 +107,27 @@ export function moduloMovimento(id, segno) {
       campo({ k: "quantita", l: `Quantità (${r.unita})`, tipo: "number", min: 0.01, obbl: true }) +
       campo({ k: "motivo", l: "Motivo" }),
     salva: (v) => { D.movimento(id, segno * v.quantita, v.motivo); return { testo: `${r.nome}: ora ${quantita(r.giacenza)} ${r.unita}.` }; }
+  };
+}
+
+export function moduloDocumento(tipo, id) {
+  const T = TIPI[tipo], r = D.trova(tipo, id);
+  return {
+    titolo: `Nuovo documento per ${T.titolo(r)}`, conferma: "Carica",
+    corpo: `<p class="avviso l1 intero"><span>Versione di prova: carica solo file finti. Il file resta su questo dispositivo e gli altri non lo vedono.</span></p>
+      <div class="campo intero"><label for="c-file">File</label><input id="c-file" type="file" accept="${F.ACCETTATI}" required aria-describedby="c-file-a"><small id="c-file-a">PDF o foto JPG e PNG, fino a 15 MB. Dal telefono puoi anche fotografarlo.</small></div>` +
+      campo({ k: "nome", l: "Che documento è", obbl: true, lista: T.documenti, intero: true }),
+    salva: async ({ nome }, form) => {
+      const scelto = form.querySelector("#c-file").files[0], letto = await F.controlla(scelto);
+      const file = await F.metti(letto);
+      try {
+        D.aggiungiDocumento(tipo, id, { nome, file, formato: letto.tipo, misura: scelto.size });
+      } catch (e) {
+        await F.togli(file);
+        throw e;
+      }
+      return { testo: `${nome}: documento caricato.` };
+    }
   };
 }
 

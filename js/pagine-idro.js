@@ -1,8 +1,9 @@
-// Le schermate di IdroMonitor: fiumi, bacini, pioggia, scelta delle stazioni.
+// Le schermate di IdroMonitor: fiumi, bacini, pioggia, mappa, scelta delle stazioni.
 // La sala operativa a schermo intero è in sala.js.
 
 import * as D from "./dati.js";
 import { caduta, classeOnda, conSoglie, èPiena, intensita, leggiCatalogo, leggiIdro, LIVELLI, livello, ondeInCorso, PIOGGE, statoFiume, ultimo, variazione } from "./idro.js";
+import { accendiMappa } from "./mappa.js";
 import { capo, indietro, nonTrovata, PDF, vuoto } from "./parti.js";
 import { dataBreve, dataLunga, esc, icona, numero, oggiIso, oraMs, piuGiorni, plurale, quantita, semplice } from "./util.js";
 
@@ -81,7 +82,7 @@ export function testoOnda(o, s) {
 }
 
 // Per i riquadri piccoli della sala operativa.
-export const ondaBreve = (o, s) => (o.stato === "arrivata" ? "Salita già arrivata" : `${èPiena(o, s) ? "Piena" : "Salita"} ${tempi(o).split(",")[0]}: fino a ${numero(o.livello_previsto)} m`);
+export const ondaBreve = (o, s) => (o.stato === "arrivata" ? "Salita già arrivata" : `${èPiena(o, s) ? "Piena" : "Salita"} ${tempi(o).split(", ")[0]}: fino a ${numero(o.livello_previsto)} m`);
 
 // «Adige a Verona» diventa «Verona»
 export const luogo = (nome) => nome.replace(/^.*?\sa(?:d)?\s/, "");
@@ -109,7 +110,7 @@ export function avvisi(idro) {
 function testata(attiva, sotto) {
   const voce = (via, nome) => `<a href="#/idromonitor${via && `/${via}`}"${attiva === via ? ' aria-current="page"' : ""}>${nome}</a>`;
   return `${capo("IdroMonitor", sotto, `<a class="btn primo" href="#/idromonitor/sala">${icona("gauge")}Sala operativa</a><button class="btn" data-az="aggiorna-idro">${icona("arrows-clockwise")}Aggiorna</button>`)}
-    <nav class="segmenti filtri-idro" aria-label="Sezioni di IdroMonitor">${voce("", "Fiumi")}${voce("bacini", "Bacini")}${voce("pioggia", "Pioggia")}</nav>`;
+    <nav class="segmenti filtri-idro" aria-label="Sezioni di IdroMonitor">${voce("", "Fiumi")}${voce("bacini", "Bacini")}${voce("pioggia", "Pioggia")}${voce("mappa", "Mappa")}</nav>`;
 }
 
 const sceltaStazioni = (tipo) => `<a class="btn" href="#/idromonitor/scegli${tipo === "piogge" ? "/pioggia" : ""}">${icona("star")}Scegli ${tipo === "piogge" ? "i pluviometri" : "le stazioni"}</a>`;
@@ -137,6 +138,20 @@ export async function pioggia() {
       <div class="tasti sotto">${sceltaStazioni("piogge")}${report}</div><p class="tenue">${FONTE}</p>`
   };
 }
+
+export async function paginaMappa() {
+  const idro = await leggiIdro(), onde = ondeInCorso(idro).filter((e) => e.onda.stato === "in_arrivo");
+  return {
+    titolo: "IdroMonitor, mappa",
+    html: `${testata("mappa", "Tocca un segno per leggere la stazione. Il triangolo indica dove il livello sta per salire.")}
+      <div class="mappa grande" id="mappa"></div>
+      ${onde.length ? `<section class="blocco sotto"><header><h2>Dove arriva la piena</h2></header><ol class="onde">${onde.map(voceOnda).join("")}</ol></section>` : ""}
+      <p class="tenue sotto">I colori sono quelli delle soglie. ${STIMA}</p><p class="tenue">${FONTE}</p>`,
+    dopo: (el) => accendiMappa(el.querySelector("#mappa"), idro)
+  };
+}
+
+export const voceOnda = ({ s, onda }) => `<li class="${classeOnda(onda, s)}"><a href="#/idromonitor/${s.id}"><strong>${esc(s.nome)}</strong><small>${testoOnda(onda, s)}</small></a></li>`;
 
 function tratto(e, s) {
   const o = e.onda;
@@ -248,7 +263,7 @@ export async function fiume(id) {
     ["Origine delle soglie", conSoglie(s) ? ORIGINE[s.fonte_soglie] : "Nessuna soglia disponibile"]];
   return {
     titolo: s.nome,
-    html: `${indietro("#/idromonitor", "IdroMonitor")}${capo(s.nome, u ? `Rilevato il ${oraMs(u[0])}` : "", `<button class="btn" data-az="segui" data-id="${s.id}" data-si="${s.seguita ? "" : 1}">${icona("star")}${s.seguita ? "Non seguire più" : "Segui"}</button>`)}${vecchi(livello(s) < 0 ? 1 : 0, 1)}
+    html: `${indietro("#/idromonitor", "IdroMonitor")}${capo(s.nome, [u && `Rilevato il ${oraMs(u[0])}`, s.arpav && `ARPAV la chiama «${esc(s.arpav)}»`].filter(Boolean).join(". "), `<button class="btn" data-az="segui" data-id="${s.id}" data-si="${s.seguita ? "" : 1}">${icona("star")}${s.seguita ? "Non seguire più" : "Segui"}</button>`)}${vecchi(livello(s) < 0 ? 1 : 0, 1)}
       <div class="due"><div><section class="blocco"><header><h2>Ultimi 3 giorni disponibili</h2></header><figure class="grafico"><p class="lettura" id="lettura"></p><div id="tela"></div>${piene[s.id]?.onda?.stato === "in_arrivo" ? `<p class="tenue">Il tratteggio è la salita stimata.</p>` : ""}</figure></section>
       <section class="blocco"><header><h2>Arrivo della piena</h2>${s.fiume ? `<a href="#/idromonitor/bacini/${encodeURIComponent(s.fiume)}">Tutto il fiume</a>` : ""}</header>${previsione(s, piene[s.id])}</section></div>
       <section class="blocco"><header><h2>Adesso</h2></header><dl class="dati ${l.classe}">${righe.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl></section></div><p class="tenue">${FONTE}</p>`,

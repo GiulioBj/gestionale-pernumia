@@ -156,3 +156,15 @@ test("allerte: un dato mancante non diventa mai verde", () => {
   assert.equal(oggi.max, 1);
   assert.equal(domani.max, null);
 });
+
+test("documenti: si aggiungono alla scheda, si cercano tutti insieme e si può annullare", () => {
+  const m = D.elenco("mezzi")[0];
+  D.aggiungiDocumento("mezzi", m.id, { nome: "Assicurazione", file: "f1", formato: "application/pdf", misura: 10 });
+  const [d] = D.tuttiIDocumenti();
+  assert.equal(d.recordId, m.id);
+  const annulla = D.togliDocumento("mezzi", m.id, d.id);
+  assert.equal(D.tuttiIDocumenti().length, 0);
+  annulla();
+  assert.equal(D.tuttiIDocumenti().length, 1);
+  D.togliDocumento("mezzi", m.id, d.id);
+});

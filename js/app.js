@@ -4,6 +4,7 @@ import { COLORI, giorni, leggiAllerte } from "./allerte.js";
 import * as D from "./dati.js";
 import { DOTAZIONI, TIPI } from "./config.js";
 import { leggiIdro, ultimo } from "./idro.js";
+import * as F from "./file.js";
 import * as P from "./pagine.js";
 import * as M from "./moduli.js";
 import { allerte } from "./pagine-allerte.js";
@@ -36,11 +37,11 @@ function scegli({ parti: [a, b, c], filtri }) {
     return c ? P.scheda(b, c) : P.archivio(b || "tutte", filtri);
   }
   if (a === "idromonitor" || a === "fiumi") {
-    const via = { undefined: I.fiumi, pioggia: I.pioggia, sala, bacini: () => I.bacini(c), scegli: () => I.scegli(c === "pioggia") };
+    const via = { undefined: I.fiumi, pioggia: I.pioggia, mappa: I.paginaMappa, sala, bacini: () => I.bacini(c), scegli: () => I.scegli(c === "pioggia") };
     return (via[b] || (() => I.fiume(b)))();
   }
   if (a === "allerte") return allerte();
-  if (a === "documenti") return b === "nuovo" ? P.nuovoProtocollo(filtri) : b ? P.protocollo(b) : P.documenti();
+  if (a === "documenti") return b === "nuovo" ? P.nuovoProtocollo(filtri) : b === "archivio" ? P.archivioDocumenti(filtri) : b ? P.protocollo(b) : P.documenti();
   if (a === "impostazioni") return P.impostazioni();
   return nonTrovata();
 }
@@ -97,7 +98,7 @@ let orologio;
 export function avvisa(testo, annulla) {
   const area = document.getElementById("messaggi");
   area.innerHTML = `<div class="messaggio"><span>${esc(testo)}</span>${annulla ? "<button>Annulla</button>" : ""}</div>`;
-  area.querySelector("button")?.addEventListener("click", () => { annulla(); area.innerHTML = ""; mostra({ fermo: true }); });
+  area.querySelector("button")?.addEventListener("click", async () => { await annulla(); area.innerHTML = ""; mostra({ fermo: true }); });
   clearTimeout(orologio);
   orologio = setTimeout(() => (area.innerHTML = ""), annulla ? 9000 : 4500);
 }
@@ -111,16 +112,23 @@ function apri({ titolo, corpo, conferma, salva, classe = "" }) {
     <div class="fin-piede"><button type="button" class="btn" data-az="chiudi">Lascia stare</button><button class="btn primo">${esc(conferma)}</button></div>
   </form>`;
   const form = finestra.querySelector("form");
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const tasto = form.querySelector(".fin-piede .primo");
+    if (tasto.disabled) return;
+    tasto.disabled = true;
     try {
-      const esito = salva(M.leggi(form));
+      const esito = await salva(M.leggi(form), form);
+      if (!form.isConnected) return;
       finestra.close();
       if (esito?.vai && location.hash !== esito.vai) location.hash = esito.vai;
       else mostra({ fermo: true });
       if (esito?.testo) avvisa(esito.testo, esito.annulla);
     } catch (errore) {
       form.querySelector(".errore").textContent = errore.message;
+      form.querySelector(".errore").scrollIntoView({ block: "nearest" });
+    } finally {
+      tasto.disabled = false;
     }
   });
   M.accendi(form);
@@ -211,6 +219,22 @@ const AZIONI = {
     mostra({ fermo: true });
     avvisa("Scadenza tolta.", annulla);
   },
+  "nuovo-documento": ({ tipo, id }) => apri(M.moduloDocumento(tipo, id)),
+  "togli-documento": async ({ tipo, id, did, file }) => {
+    const copia = await F.prendi(file).catch(() => null);
+    const rimetti = D.togliDocumento(tipo, id, did);
+    await F.togli(file).catch(() => {});
+    mostra({ fermo: true });
+    avvisa("Documento eliminato.", async () => {
+      if (copia) await F.rimetti(file, copia);
+      rimetti();
+    });
+  },
+  "scarica-documento": async ({ file, nome }) => {
+    const f = await F.prendi(file);
+    if (!f) throw new Error("Questo file non è sul dispositivo.");
+    scaricaFile(nome, new Blob([f.byte], { type: f.tipo }));
+  },
   rinnova: ({ tipo, id, sid }) => apri(M.moduloRinnovo(tipo, id, sid)),
   movimento: ({ id, segno }) => apri(M.moduloMovimento(id, Number(segno))),
 
@@ -268,7 +292,7 @@ const AZIONI = {
   "ripristina-demo": () => apri({
     titolo: "Ripartire dai dati di prova?", conferma: "Riparti da capo",
     corpo: `<p class="intero">Tutto quello che hai scritto su questo dispositivo viene cancellato e tornano gli esempi inventati.</p>`,
-    salva: () => { D.ripristinaDemo(); return { testo: "Dati di prova ripristinati.", vai: "#/" }; }
+    salva: async () => { await F.svuota().catch(() => {}); D.ripristinaDemo(); return { testo: "Dati di prova ripristinati.", vai: "#/" }; }
   })
 };
 
@@ -311,6 +335,7 @@ window.addEventListener("storage", (e) => {
 });
 
 try { D.carica(); } catch (e) { avvisa(e.message); }
+F.pulisci(new Set(D.tuttiIDocumenti().map((d) => d.file))).catch(() => {});
 mostra();
 
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");

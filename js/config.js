@@ -33,7 +33,8 @@ export const TIPI = {
       { k: "ruolo", l: "Ruolo o specializzazione" }, { k: "squadra", l: "Squadra" },
       { k: "telefono", l: "Telefono", tipo: "tel" }, { k: "email", l: "Email", tipo: "email" }, NOTE
     ],
-    scadenze: ["Idoneità sanitaria", "Corso base di protezione civile", "Antincendio boschivo (AIB)", "Primo soccorso e BLSD", "Sicurezza dei volontari", "Uso della motosega", "Radiocomunicazioni"]
+    scadenze: ["Idoneità sanitaria", "Corso base di protezione civile", "Antincendio boschivo (AIB)", "Primo soccorso e BLSD", "Sicurezza dei volontari", "Uso della motosega", "Radiocomunicazioni"],
+    documenti: ["Idoneità sanitaria", "Certificato di vaccinazione", "Attestato di corso", "Patente", "Documento d'identità"]
   },
   mezzi: {
     plurale: "Mezzi", singolare: "Mezzo", nuovo: "Nuovo mezzo", icona: "truck",
@@ -43,7 +44,8 @@ export const TIPI = {
       { k: "categoria", l: "Tipo", opzioni: ["Fuoristrada", "Pick-up", "Furgone", "Mezzo antincendio boschivo (AIB)", "Mezzo di soccorso", "Carrello o rimorchio", "Altro"] },
       { k: "anno", l: "Anno", tipo: "number", min: 1950, max: 2100 }, { k: "km", l: "Chilometri", tipo: "number", min: 0 }, LUOGO, NOTE
     ],
-    scadenze: ["Assicurazione", "Bollo", "Revisione", "Tagliando", "Collaudo", "Verifica attrezzature a bordo"]
+    scadenze: ["Assicurazione", "Bollo", "Revisione", "Tagliando", "Collaudo", "Verifica attrezzature a bordo"],
+    documenti: ["Libretto di circolazione", "Assicurazione", "Revisione", "Bollo", "Manutenzione", "Manuale d'uso"]
   },
   dpi: {
     plurale: "D.P.I.", singolare: "D.P.I.", nuovo: "Nuovo D.P.I.", icona: "hard-hat",
@@ -54,7 +56,8 @@ export const TIPI = {
       { k: "taglia", l: "Taglia" }, { k: "matricola", l: "Numero di serie o lotto" }, { k: "norma", l: "Norma (es. EN 397)" },
       { k: "membroId", l: "Assegnato a", tipo: "membro" }, LUOGO, NOTE
     ],
-    scadenze: ["Fine vita", "Controllo periodico"]
+    scadenze: ["Fine vita", "Controllo periodico"],
+    documenti: ["Dichiarazione di conformità", "Scheda tecnica", "Verbale di consegna", "Controllo periodico"]
   },
   attrezzature: {
     plurale: "Attrezzature", singolare: "Attrezzatura", nuovo: "Nuova attrezzatura", icona: "wrench",
@@ -64,7 +67,8 @@ export const TIPI = {
       { k: "categoria", l: "Categoria", opzioni: ["Gruppo elettrogeno", "Motopompa o idrovora", "Torre faro", "Motosega o decespugliatore", "Radio e ricetrasmittenti", "Tenda o modulo di accoglienza", "Attrezzatura di soccorso", "Estintore o antincendio", "Altro"] },
       { k: "marca", l: "Marca e modello" }, { k: "matricola", l: "Matricola" }, LUOGO, NOTE
     ],
-    scadenze: ["Controllo periodico interno", "Manutenzione programmata", "Collaudo", "Verifica periodica (INAIL o ASL)", "Taratura"]
+    scadenze: ["Controllo periodico interno", "Manutenzione programmata", "Collaudo", "Verifica periodica (INAIL o ASL)", "Taratura"],
+    documenti: ["Manuale d'uso", "Dichiarazione di conformità", "Verifica periodica", "Manutenzione", "Garanzia"]
   },
   materiali: {
     plurale: "Materiali", singolare: "Materiale", nuovo: "Nuovo materiale", icona: "package",
@@ -75,7 +79,8 @@ export const TIPI = {
       { k: "giacenza", l: "Quantità in magazzino", tipo: "number", min: 0, iniziale: 0, soloNuovo: true },
       { k: "minima", l: "Scorta minima", tipo: "number", min: 0, iniziale: 0 }, LUOGO, NOTE
     ],
-    scadenze: ["Scadenza"]
+    scadenze: ["Scadenza"],
+    documenti: ["Scheda di sicurezza", "Scheda tecnica", "Bolla o fattura"]
   }
 };
 
